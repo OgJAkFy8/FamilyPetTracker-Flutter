@@ -14,23 +14,21 @@ class DefaultFirebaseOptions {
         _ => android,
       };
 
-  // TODO: replace appId with the one for com.knarrstudio.pettracker once it's registered.
   static const android = FirebaseOptions(
     apiKey: 'AIzaSyAaJL-7SDKyDJB6cdr6LC8nJ5Qwro3Ls9w',
-    appId: '1:917378827850:android:85267d2a677590f46448b3',
+    appId: '1:917378827850:android:c549304cf72012cc6448b3',
     messagingSenderId: '917378827850',
     projectId: 'familypettracker-202612',
     storageBucket: 'familypettracker-202612.firebasestorage.app',
   );
 
-  // TODO: fill in from GoogleService-Info.plist once the iPhone app is registered.
   static const ios = FirebaseOptions(
-    apiKey: 'AIzaSyAaJL-7SDKyDJB6cdr6LC8nJ5Qwro3Ls9w',
-    appId: '1:917378827850:ios:0000000000000000000000',
+    apiKey: 'AIzaSyA63-SsbuCnud1c4S1BP8NFwKftmNk_E8c',
+    appId: '1:917378827850:ios:16834fc36dc61f626448b3',
     messagingSenderId: '917378827850',
     projectId: 'familypettracker-202612',
     storageBucket: 'familypettracker-202612.firebasestorage.app',
-    iosClientId: null,
+    iosClientId: '917378827850-aurrc4i254hqt45vh7lb7fjd1lr114np.apps.googleusercontent.com',
     iosBundleId: 'com.knarrstudio.pettracker',
   );
 }

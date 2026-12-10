@@ -4,6 +4,21 @@
 <dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<key>GIDClientID</key>
+	<string>917378827850-aurrc4i254hqt45vh7lb7fjd1lr114np.apps.googleusercontent.com</string>
+	<key>GIDServerClientID</key>
+	<string>917378827850-ths6k92mg00fljen2ubu6sorm29641vh.apps.googleusercontent.com</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.917378827850-aurrc4i254hqt45vh7lb7fjd1lr114np</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Take a photo of a meal or health entry, and scan food barcodes.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

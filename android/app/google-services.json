@@ -1,0 +1,98 @@
+{
+  "project_info": {
+    "project_number": "917378827850",
+    "project_id": "familypettracker-202612",
+    "storage_bucket": "familypettracker-202612.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:917378827850:android:85267d2a677590f46448b3",
+        "android_client_info": {
+          "package_name": "com.knarrstudio.familypettracker"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "917378827850-3dipan6gi9cdogbpglbprkja2080h44h.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.knarrstudio.familypettracker",
+            "certificate_hash": "42100ea4ec02b42b932b55d1566ccaa4a506dba0"
+          }
+        },
+        {
+          "client_id": "917378827850-ths6k92mg00fljen2ubu6sorm29641vh.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAaJL-7SDKyDJB6cdr6LC8nJ5Qwro3Ls9w"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "917378827850-ths6k92mg00fljen2ubu6sorm29641vh.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "917378827850-aurrc4i254hqt45vh7lb7fjd1lr114np.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.knarrstudio.pettracker"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:917378827850:android:c549304cf72012cc6448b3",
+        "android_client_info": {
+          "package_name": "com.knarrstudio.pettracker"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "917378827850-6s8iad5043qve6hh7i7pbga61al98mvh.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.knarrstudio.pettracker",
+            "certificate_hash": "42100ea4ec02b42b932b55d1566ccaa4a506dba0"
+          }
+        },
+        {
+          "client_id": "917378827850-ths6k92mg00fljen2ubu6sorm29641vh.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAaJL-7SDKyDJB6cdr6LC8nJ5Qwro3Ls9w"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "917378827850-ths6k92mg00fljen2ubu6sorm29641vh.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "917378827850-aurrc4i254hqt45vh7lb7fjd1lr114np.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.knarrstudio.pettracker"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

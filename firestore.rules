@@ -1,0 +1,128 @@
+rules_version = '2';
+
+// Pet Tracker security rules. Paste into Firebase console > Firestore Database > Rules.
+//
+// - Only phones that joined a household can read or change anything in it.
+// - Joining needs the household's current invite code. The head of household can
+//   make a new code (the old one stops working) and remove phones.
+// - Only the head of household can add or change pets, feeding stations and family.
+// - Guests (kids who joined with just the code) can log meals and health, but can't
+//   start a household.
+// - Anything not listed here is refused.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function withGoogle() {
+      return signedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    function householdData(hid) {
+      return get(/databases/$(database)/documents/households/$(hid)).data;
+    }
+
+    function isMember(hid) {
+      return signedIn() && request.auth.uid in householdData(hid).memberUids;
+    }
+
+    function isHead(hid) {
+      return signedIn() && householdData(hid).ownerUid == request.auth.uid;
+    }
+
+    function changedKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    function namesBefore() {
+      return resource.data.get('memberNames', {});
+    }
+
+    function namesAfter() {
+      return request.resource.data.get('memberNames', {});
+    }
+
+    function shortText(v, max) {
+      return v is string && v.size() <= max;
+    }
+
+    // Invite codes point to a household. Anyone signed in can look up a code they
+    // were given, but nobody can list codes. Only the household's current code can
+    // be published, and only by the head of household.
+    match /invites/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if request.resource.data.keys().hasOnly(['householdId'])
+        && isHead(request.resource.data.householdId)
+        && householdData(request.resource.data.householdId).inviteCode == code;
+      allow update: if false;
+      allow delete: if isHead(resource.data.householdId);
+    }
+
+    match /households/{hid} {
+      allow get: if isMember(hid);
+      // Finding "my household" after a reinstall: only ones this account is in.
+      allow list: if signedIn() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if withGoogle()
+        && request.resource.data.keys().hasOnly(['name', 'ownerUid', 'memberUids', 'memberNames', 'inviteCode', 'createdAt'])
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.memberUids == [request.auth.uid]
+        && namesAfter().keys().hasOnly([request.auth.uid])
+        && shortText(request.resource.data.name, 100)
+        && request.resource.data.inviteCode is string && request.resource.data.inviteCode.size() == 8;
+
+      allow update: if signedIn() && (
+        // The head of household: rename, new invite code, remove phones. They can't
+        // remove themselves or hand the household to someone else.
+        (resource.data.ownerUid == request.auth.uid
+          && changedKeys().hasOnly(['name', 'inviteCode', 'memberUids', 'memberNames'])
+          && request.auth.uid in request.resource.data.memberUids
+          && request.resource.data.memberUids.toSet().difference(resource.data.memberUids.toSet()).size() == 0
+          && shortText(request.resource.data.name, 100)
+          && request.resource.data.inviteCode is string && request.resource.data.inviteCode.size() == 8)
+        ||
+        // Joining: add only yourself, and only with the current invite code.
+        (!(request.auth.uid in resource.data.memberUids)
+          && changedKeys().hasOnly(['memberUids', 'memberNames', 'joinCode'])
+          && request.resource.data.joinCode == resource.data.inviteCode
+          && request.resource.data.memberUids.toSet() == resource.data.memberUids.toSet().union([request.auth.uid].toSet())
+          && namesAfter().diff(namesBefore()).affectedKeys().hasOnly([request.auth.uid])
+          && shortText(namesAfter().get(request.auth.uid, ''), 60))
+        ||
+        // Leaving: take only yourself off. The head of household can't leave.
+        (request.auth.uid in resource.data.memberUids
+          && resource.data.ownerUid != request.auth.uid
+          && changedKeys().hasOnly(['memberUids', 'memberNames'])
+          && request.resource.data.memberUids.toSet() == resource.data.memberUids.toSet().difference([request.auth.uid].toSet())
+          && namesAfter().diff(namesBefore()).affectedKeys().hasOnly([request.auth.uid]))
+      );
+
+      allow delete: if false;
+
+      // Pets, stations and the family list: everyone in the household reads them,
+      // only the head of household changes them.
+      match /{col}/{docId} {
+        allow read: if col in ['pets', 'stations', 'members'] && isMember(hid);
+        allow create, update: if col in ['pets', 'stations', 'members'] && isHead(hid)
+          && request.resource.data.keys().size() <= 12
+          && shortText(request.resource.data.get('name', ''), 100);
+        allow delete: if col in ['pets', 'stations', 'members'] && isHead(hid);
+      }
+
+      // Everyday records: anyone in the household logs and fixes them.
+      match /{col}/{docId} {
+        allow read, delete: if col in ['foods', 'meals', 'health_events', 'presence_events', 'reminders',
+                                       'station_feedings', 'station_visits', 'med_doses'] && isMember(hid);
+        allow create, update: if col in ['foods', 'meals', 'health_events', 'presence_events', 'reminders',
+                                         'station_feedings', 'station_visits', 'med_doses'] && isMember(hid)
+          && request.resource.data.keys().size() <= 16
+          && shortText(request.resource.data.get('notes', ''), 2000)
+          && shortText(request.resource.data.get('name', ''), 200)
+          && shortText(request.resource.data.get('title', ''), 200);
+      }
+    }
+  }
+}

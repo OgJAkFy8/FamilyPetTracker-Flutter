@@ -31,23 +31,31 @@ android {
     }
 
     signingConfigs {
-        // The same fixed "sideload" key as the Android (Kotlin) app, so every build from
-        // GitHub installs over the previous one and Google sign-in sees one fingerprint.
-        // Replace with a private key before publishing to an app store.
-        create("sideload") {
-            storeFile = file("signing/sideload.keystore")
-            storePassword = "android"
-            keyAlias = "sideload"
-            keyPassword = "android"
+        // Builds on GitHub are signed with a private key kept in the repository's
+        // secrets (ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD). Until those are
+        // set, they fall back to the shared sideload key, which is public.
+        create("release") {
+            val keystore = System.getenv("ANDROID_KEYSTORE_PATH")
+            if (keystore != null && file(keystore).exists()) {
+                storeFile = file(keystore)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = "pettracker"
+                keyPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            } else {
+                storeFile = file("signing/sideload.keystore")
+                storePassword = "android"
+                keyAlias = "sideload"
+                keyPassword = "android"
+            }
         }
     }
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("sideload")
+            signingConfig = signingConfigs.getByName("release")
         }
         release {
-            signingConfig = signingConfigs.getByName("sideload")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 }

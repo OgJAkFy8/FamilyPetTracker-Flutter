@@ -126,7 +126,6 @@ class SettingsScreen extends ConsumerWidget {
               padding: const EdgeInsets.all(16),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [
                 Text(household.name, style: Theme.of(context).textTheme.titleMedium),
-                Text('${household.memberUids.length} phone${household.memberUids.length == 1 ? '' : 's'} share this household.'),
                 const Text('To add a phone, install the app there and enter this invite code:'),
                 Row(children: [
                   SelectableText(household.inviteCode, style: Theme.of(context).textTheme.headlineSmall?.copyWith(letterSpacing: 3)),
@@ -139,19 +138,54 @@ class SettingsScreen extends ConsumerWidget {
                     },
                   ),
                 ]),
+                if (isHead)
+                  TextButton.icon(
+                    onPressed: () async {
+                      if (!await _confirm(context, 'Make a new invite code?', 'The old code stops working. Phones already in the household stay in.')) return;
+                      await ref.read(repoProvider).newInviteCode(household);
+                    },
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('New invite code'),
+                  ),
+                const Divider(),
+                Text('Phones in this household (${household.memberUids.length})', style: Theme.of(context).textTheme.titleSmall),
+                for (final id in household.memberUids)
+                  Row(children: [
+                    Icon(id == household.ownerUid ? Icons.shield_outlined : Icons.phone_android, size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text('${household.memberNames[id] ?? 'Phone ${id.substring(0, 5)}'}'
+                          '${id == household.ownerUid ? ' · head of household' : ''}${id == uid ? ' · this phone' : ''}'),
+                    ),
+                    if (isHead && id != household.ownerUid)
+                      IconButton(
+                        tooltip: 'Remove this phone',
+                        icon: const Icon(Icons.person_remove_outlined),
+                        onPressed: () async {
+                          if (!await _confirm(context, 'Remove ${household.memberNames[id] ?? 'this phone'}?',
+                              "It loses access right away. You'll also get a new invite code, so the old one can't be used to come back.")) {
+                            return;
+                          }
+                          await ref.read(repoProvider).newInviteCode(household, removeUid: id);
+                        },
+                      ),
+                  ]),
               ]),
             ),
           ),
         const SizedBox(height: 8),
         Text('Signed in as ${FirebaseAuth.instance.currentUser?.email ?? 'a guest (invite code)'}', style: Theme.of(context).textTheme.bodySmall),
         Wrap(spacing: 8, children: [
-          OutlinedButton(
-            onPressed: () async {
-              if (!await _confirm(context, 'Leave this household on this phone?', 'Nothing is deleted. You can join again with the invite code.')) return;
-              ref.read(householdIdProvider.notifier).set(null);
-            },
-            child: const Text('Leave household'),
-          ),
+          if (!isHead)
+            OutlinedButton(
+              onPressed: () async {
+                if (!await _confirm(context, 'Leave this household?', "This phone stops seeing the household. You'd need a new invite code to come back.")) return;
+                final hid = household.id;
+                if (uid != null) await ref.read(repoProvider).leaveHousehold(hid, uid);
+                ref.read(householdIdProvider.notifier).set(null);
+              },
+              child: const Text('Leave household'),
+            ),
           OutlinedButton(
             onPressed: () async {
               if (!await _confirm(context, 'Sign out?', 'You can sign in again any time.')) return;

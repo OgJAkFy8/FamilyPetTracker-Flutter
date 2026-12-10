@@ -51,10 +51,12 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   bool busy = false;
   String? error;
   final code = TextEditingController();
+  final myName = TextEditingController();
 
   @override
   void dispose() {
     code.dispose();
+    myName.dispose();
     super.dispose();
   }
 
@@ -94,6 +96,12 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
             const Text('Kids can join with the invite code from Settings on a parent\'s phone.'),
             const SizedBox(height: 12),
             TextField(
+              controller: myName,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(labelText: 'Your name', border: OutlineInputBorder()),
+            ),
+            const SizedBox(height: 8),
+            TextField(
               controller: code,
               textCapitalization: TextCapitalization.characters,
               decoration: const InputDecoration(labelText: 'Invite code', border: OutlineInputBorder()),
@@ -103,10 +111,11 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
               onPressed: busy
                   ? null
                   : () => _run(() async {
+                        if (myName.text.trim().isEmpty) throw Exception('Type your name first.');
                         if (code.text.trim().isEmpty) throw Exception('Type the invite code first.');
                         final cred = await FirebaseAuth.instance.signInAnonymously();
                         try {
-                          final hid = await ref.read(repoProvider).joinHousehold(cred.user!.uid, code.text);
+                          final hid = await ref.read(repoProvider).joinHousehold(cred.user!.uid, code.text, myName.text);
                           ref.read(householdIdProvider.notifier).set(hid);
                         } catch (e) {
                           await cred.user?.delete();
@@ -159,6 +168,11 @@ class _HouseholdSetupScreenState extends ConsumerState<HouseholdSetupScreen> {
     if (mounted) setState(() => busy = false);
   }
 
+  String get _myName {
+    final u = FirebaseAuth.instance.currentUser;
+    return u?.displayName ?? u?.email ?? 'Phone';
+  }
+
   Future<void> _run(Future<String> Function(String uid) f) async {
     setState(() {
       busy = true;
@@ -194,7 +208,7 @@ class _HouseholdSetupScreenState extends ConsumerState<HouseholdSetupScreen> {
                 decoration: const InputDecoration(labelText: 'Invite code', border: OutlineInputBorder()),
               ),
               const SizedBox(height: 8),
-              FilledButton(onPressed: () => _run((uid) => repo.joinHousehold(uid, code.text)), child: const Text('Join')),
+              FilledButton(onPressed: () => _run((uid) => repo.joinHousehold(uid, code.text, _myName)), child: const Text('Join')),
               const SizedBox(height: 32),
               const Divider(),
               const SizedBox(height: 16),
@@ -203,7 +217,7 @@ class _HouseholdSetupScreenState extends ConsumerState<HouseholdSetupScreen> {
               TextField(controller: name, decoration: const InputDecoration(labelText: 'Household name', border: OutlineInputBorder())),
               const SizedBox(height: 8),
               OutlinedButton(
-                onPressed: () => _run((uid) => repo.createHousehold(uid, name.text.trim().isEmpty ? 'Our pets' : name.text.trim())),
+                onPressed: () => _run((uid) => repo.createHousehold(uid, name.text.trim().isEmpty ? 'Our pets' : name.text.trim(), _myName)),
                 child: const Text('Create household'),
               ),
               if (error != null) Padding(padding: const EdgeInsets.only(top: 16), child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),

@@ -10,7 +10,10 @@ import 'models.dart';
 class Household {
   final String id, name, inviteCode, ownerUid;
   final List<String> memberUids;
-  Household(this.id, this.name, this.inviteCode, this.ownerUid, this.memberUids);
+
+  /// The name each signed-in phone gave when it joined, by account id.
+  final Map<String, String> memberNames;
+  Household(this.id, this.name, this.inviteCode, this.ownerUid, this.memberUids, this.memberNames);
 }
 
 class Repo {
@@ -27,7 +30,8 @@ class Repo {
         final m = d.data();
         if (m == null) return null;
         return Household(d.id, (m['name'] as String?) ?? 'Household', (m['inviteCode'] as String?) ?? '', (m['ownerUid'] as String?) ?? '',
-            ((m['memberUids'] as List?) ?? const []).cast<String>());
+            ((m['memberUids'] as List?) ?? const []).cast<String>(),
+            ((m['memberNames'] as Map?) ?? const {}).map((k, v) => MapEntry(k as String, '$v')));
       });
 
   // Writes don't wait for the server. Firebase keeps them on the phone and sends them
@@ -62,13 +66,14 @@ class Repo {
     return q.docs.isEmpty ? null : q.docs.first.id;
   }
 
-  Future<String> createHousehold(String uid, String name) async {
+  Future<String> createHousehold(String uid, String name, String myName) async {
     final hid = newId();
     final code = _newInviteCode();
     await _households.doc(hid).set({
       'name': name,
       'ownerUid': uid,
       'memberUids': [uid],
+      'memberNames': {uid: _clip(myName)},
       'inviteCode': code,
       'createdAt': nowMs(),
     });
@@ -76,15 +81,47 @@ class Repo {
     return hid;
   }
 
-  Future<String> joinHousehold(String uid, String code) async {
-    final invite = await db.collection('invites').doc(code.trim().toUpperCase()).get();
+  /// Joins with an invite code. The security rules check the code again, so a
+  /// household can only be joined by someone who has its current code.
+  Future<String> joinHousehold(String uid, String code, String myName) async {
+    final clean = code.trim().toUpperCase();
+    final invite = await db.collection('invites').doc(clean).get();
     final hid = invite.data()?['householdId'] as String?;
     if (hid == null) throw Exception("That code wasn't found. Check it and try again.");
     await _households.doc(hid).update({
-      'memberUids': FieldValue.arrayUnion([uid])
+      'memberUids': FieldValue.arrayUnion([uid]),
+      'memberNames.$uid': _clip(myName),
+      'joinCode': clean,
     });
     return hid;
   }
+
+  /// Takes this account off the household (not for the head of household).
+  Future<void> leaveHousehold(String hid, String uid) => _households.doc(hid).update({
+        'memberUids': FieldValue.arrayRemove([uid]),
+        'memberNames.$uid': FieldValue.delete(),
+      });
+
+  /// Makes a new invite code; the old one stops working. Optionally removes a phone
+  /// at the same time, so it can't come back with the code it knew.
+  Future<void> newInviteCode(Household h, {String? removeUid}) async {
+    final code = _newInviteCode();
+    await _households.doc(h.id).update({
+      'inviteCode': code,
+      if (removeUid != null) 'memberUids': FieldValue.arrayRemove([removeUid]),
+      if (removeUid != null) 'memberNames.$removeUid': FieldValue.delete(),
+    });
+    await db.collection('invites').doc(code).set({'householdId': h.id});
+    if (h.inviteCode.isNotEmpty) {
+      try {
+        await db.collection('invites').doc(h.inviteCode).delete();
+      } catch (_) {
+        // An old code made by the other app may already be gone.
+      }
+    }
+  }
+
+  String _clip(String s) => s.trim().length > 60 ? s.trim().substring(0, 60) : s.trim();
 
   String _newInviteCode() {
     const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O or 1/I mix-ups

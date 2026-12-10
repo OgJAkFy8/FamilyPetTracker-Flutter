@@ -1,0 +1,218 @@
+// Settings: who's holding this phone, pets, stations, family, the dashboard shading,
+// and the shared household. Adding and changing pets, stations and family is for the
+// head of household (the person who created it).
+
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../data/models.dart';
+import '../state.dart';
+import 'pet_edit.dart';
+import 'sign_in.dart';
+import 'stations.dart';
+import 'widgets.dart';
+
+class SettingsScreen extends ConsumerWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pets = ref.list(petsProvider)..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    final stations = ref.list(stationsProvider);
+    final members = ref.list(membersProvider);
+    final me = ref.watch(currentMemberIdProvider);
+    final hours = ref.watch(fedWindowHoursProvider);
+    final household = ref.watch(householdProvider).value;
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    final isHead = household == null || household.ownerUid.isEmpty || household.ownerUid == uid;
+    final store = ref.read(storeProvider);
+    void open(Widget page) => Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Settings')),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        const SectionLabel('Who is using this phone?'),
+        const SizedBox(height: 6),
+        if (members.isEmpty)
+          const Text('Add family members below, then pick yourself.')
+        else
+          Wrap(spacing: 8, children: [
+            for (final m in members)
+              ChoiceChip(label: Text(m.name), selected: m.id == me, onSelected: (_) => ref.read(currentMemberIdProvider.notifier).set(m.id)),
+          ]),
+        const Text('Reminders for other people only ring on their phones.', style: TextStyle(fontSize: 12)),
+        const SizedBox(height: 24),
+        const SectionLabel('Dashboard'),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Shade a pet\'s tile when fed within'),
+          subtitle: Text('$hours hour${hours == 1 ? '' : 's'}'),
+          trailing: CountStepper(value: hours, onChanged: (v) => ref.read(fedWindowHoursProvider.notifier).set(v.clamp(1, 24))),
+        ),
+        const SizedBox(height: 16),
+        if (!isHead)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('Only the head of household can add or change pets, feeding stations and family members.'),
+            ),
+          ),
+        const SectionLabel('Pets'),
+        for (final p in pets)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: PetAvatar(p, size: 40),
+            title: Text(p.name),
+            subtitle: Text(p.species + (p.outdoor ? ' · comes and goes' : '')),
+            trailing: isHead ? const Icon(Icons.chevron_right) : null,
+            onTap: isHead ? () => open(PetEditScreen(petId: p.id)) : null,
+          ),
+        if (isHead) TextButton.icon(onPressed: () => open(const PetEditScreen()), icon: const Icon(Icons.add), label: const Text('Add pet')),
+        const SizedBox(height: 16),
+        const SectionLabel('Feeding stations'),
+        for (final s in stations)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Text('🥣', style: TextStyle(fontSize: 24)),
+            title: Text(s.name),
+            trailing: isHead ? const Icon(Icons.chevron_right) : null,
+            onTap: isHead ? () => open(StationEditScreen(stationId: s.id)) : null,
+          ),
+        if (isHead)
+          TextButton.icon(onPressed: () => open(const StationEditScreen()), icon: const Icon(Icons.add), label: const Text('Add feeding station')),
+        const SizedBox(height: 16),
+        const SectionLabel('Family'),
+        for (final m in members)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.person_outline),
+            title: Text(m.name + (m.id == me ? ' (this phone)' : '')),
+            trailing: isHead
+                ? Row(mainAxisSize: MainAxisSize.min, children: [
+                    IconButton(
+                      tooltip: 'Rename',
+                      icon: const Icon(Icons.edit_outlined),
+                      onPressed: () async {
+                        final name = await _askName(context, 'Rename', m.name);
+                        if (name != null) store.renameMember(m, name);
+                      },
+                    ),
+                    IconButton(
+                      tooltip: 'Remove',
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () async {
+                        if (await confirmDelete(context, m.name)) store.deleteMember(m);
+                      },
+                    ),
+                  ])
+                : null,
+          ),
+        if (isHead)
+          TextButton.icon(
+            onPressed: () async {
+              final name = await _askName(context, 'Add family member', '');
+              if (name != null) store.addMember(name);
+            },
+            icon: const Icon(Icons.person_add),
+            label: const Text('Add family member'),
+          ),
+        const SizedBox(height: 24),
+        const SectionLabel('Sharing'),
+        if (household != null)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [
+                Text(household.name, style: Theme.of(context).textTheme.titleMedium),
+                Text('${household.memberUids.length} phone${household.memberUids.length == 1 ? '' : 's'} share this household.'),
+                const Text('To add a phone, install the app there and enter this invite code:'),
+                Row(children: [
+                  SelectableText(household.inviteCode, style: Theme.of(context).textTheme.headlineSmall?.copyWith(letterSpacing: 3)),
+                  IconButton(
+                    tooltip: 'Copy code',
+                    icon: const Icon(Icons.copy),
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: household.inviteCode));
+                      showMessage(context, 'Invite code copied');
+                    },
+                  ),
+                ]),
+              ]),
+            ),
+          ),
+        const SizedBox(height: 8),
+        Text('Signed in as ${FirebaseAuth.instance.currentUser?.email ?? 'a guest (invite code)'}', style: Theme.of(context).textTheme.bodySmall),
+        Wrap(spacing: 8, children: [
+          OutlinedButton(
+            onPressed: () async {
+              if (!await _confirm(context, 'Leave this household on this phone?', 'Nothing is deleted. You can join again with the invite code.')) return;
+              ref.read(householdIdProvider.notifier).set(null);
+            },
+            child: const Text('Leave household'),
+          ),
+          OutlinedButton(
+            onPressed: () async {
+              if (!await _confirm(context, 'Sign out?', 'You can sign in again any time.')) return;
+              ref.read(householdIdProvider.notifier).set(null);
+              await signOut();
+            },
+            child: const Text('Sign out'),
+          ),
+        ]),
+        const SizedBox(height: 32),
+      ]),
+    );
+  }
+
+  Future<String?> _askName(BuildContext context, String title, String initial) async {
+    final c = TextEditingController(text: initial);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(title),
+        content: TextField(controller: c, autofocus: true, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Name')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(d, c.text.trim()), child: const Text('Save')),
+        ],
+      ),
+    );
+    c.dispose();
+    return (name == null || name.isEmpty) ? null : name;
+  }
+
+  Future<bool> _confirm(BuildContext context, String title, String body) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (d) => AlertDialog(title: Text(title), content: Text(body), actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('OK')),
+        ]),
+      ) ==
+      true;
+}
+
+/// Shown when someone signs in but hasn't said which family member they are.
+class WhoAreYouCard extends ConsumerWidget {
+  const WhoAreYouCard({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final members = ref.list(membersProvider);
+    if (members.isEmpty || ref.watch(currentMemberIdProvider) != null) return const SizedBox();
+    return Material(
+      color: Theme.of(context).colorScheme.tertiaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Who is using this phone?'),
+          Wrap(spacing: 8, children: [
+            for (final Member m in members)
+              ActionChip(label: Text(m.name), onPressed: () => ref.read(currentMemberIdProvider.notifier).set(m.id)),
+          ]),
+        ]),
+      ),
+    );
+  }
+}

@@ -1,0 +1,149 @@
+import 'dart:async';
+
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'firebase_options.dart';
+import 'notifications.dart';
+import 'state.dart';
+import 'ui/calendar.dart';
+import 'ui/home.dart';
+import 'ui/settings.dart';
+import 'ui/sign_in.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  final prefs = await SharedPreferences.getInstance();
+  await Notifications.instance.init();
+  runApp(ProviderScope(overrides: [prefsProvider.overrideWithValue(prefs)], child: const PetTrackerApp()));
+}
+
+class PetTrackerApp extends StatelessWidget {
+  const PetTrackerApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    ThemeData theme(Brightness b) => ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2E7D6B), brightness: b));
+    return MaterialApp(
+      title: 'Pet Tracker',
+      theme: theme(Brightness.light),
+      darkTheme: theme(Brightness.dark),
+      home: const _Gate(),
+    );
+  }
+}
+
+/// Sign in, then pick a household, then the app.
+class _Gate extends ConsumerWidget {
+  const _Gate();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final auth = ref.watch(authProvider);
+    if (auth.isLoading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    if (auth.value == null) return const SignInScreen();
+    if (ref.watch(householdIdProvider) == null) return const HouseholdSetupScreen();
+    return const MainTabs();
+  }
+}
+
+class MainTabs extends ConsumerStatefulWidget {
+  const MainTabs({super.key});
+  @override
+  ConsumerState<MainTabs> createState() => _MainTabsState();
+}
+
+class _MainTabsState extends ConsumerState<MainTabs> {
+  int tab = 0;
+  StreamSubscription<ReminderTap>? _taps;
+  ReminderTap? _pending;
+
+  @override
+  void initState() {
+    super.initState();
+    _pending = Notifications.instance.launchTap;
+    Notifications.instance.launchTap = null;
+    _taps = Notifications.instance.taps.listen((t) {
+      _pending = t;
+      _handlePending();
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!await Notifications.instance.permissionGranted()) await Notifications.instance.requestPermission();
+    });
+  }
+
+  @override
+  void dispose() {
+    _taps?.cancel();
+    super.dispose();
+  }
+
+  /// A tap on a reminder opens the calendar; its Done button also marks it done.
+  void _handlePending() {
+    final t = _pending;
+    final reminders = ref.read(remindersProvider).value;
+    if (t == null || reminders == null) return;
+    _pending = null;
+    final r = reminders.where((r) => r.id == t.reminderId).firstOrNull;
+    if (t.done && r != null) ref.read(storeProvider).setReminderDone(r, t.at, true);
+    setState(() => tab = 1);
+  }
+
+  void _reschedule() {
+    Notifications.instance.reschedule(
+      ref.read(remindersProvider).value ?? const [],
+      ref.read(petsProvider).value ?? const [],
+      ref.read(currentMemberIdProvider),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Keep phone reminders in step with the household's calendar.
+    ref.listen(remindersProvider, (_, next) {
+      _reschedule();
+      _handlePending();
+    });
+    ref.listen(petsProvider, (_, _) => _reschedule());
+    ref.listen(currentMemberIdProvider, (_, _) => _reschedule());
+
+    final reminders = ref.list(remindersProvider);
+    final badge = calendarBadgeColor(reminders);
+    final household = ref.watch(householdProvider);
+    if (household.hasError) {
+      return Scaffold(
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(friendlyError(household.error!), textAlign: TextAlign.center),
+              TextButton(onPressed: () => ref.read(householdIdProvider.notifier).set(null), child: const Text('Choose a household')),
+            ]),
+          ),
+        ),
+      );
+    }
+    final pages = [HomeScreen(onOpenSettings: () => setState(() => tab = 2)), const CalendarScreen(), const SettingsScreen()];
+    return Scaffold(
+      body: Column(children: [
+        Expanded(child: IndexedStack(index: tab, children: pages)),
+        if (tab == 0) const SafeArea(top: false, child: WhoAreYouCard()),
+      ]),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: tab,
+        onDestinationSelected: (i) => setState(() => tab = i),
+        destinations: [
+          const NavigationDestination(icon: Icon(Icons.pets), label: 'Pets'),
+          NavigationDestination(
+            icon: Badge(isLabelVisible: badge != null, backgroundColor: badge, smallSize: 9, child: const Icon(Icons.calendar_month)),
+            label: 'Calendar',
+          ),
+          const NavigationDestination(icon: Icon(Icons.settings), label: 'Settings'),
+        ],
+      ),
+    );
+  }
+}
+

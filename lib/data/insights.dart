@@ -1,0 +1,75 @@
+// Figures worked out from the records: favorite foods and what a pet ate at stations.
+
+import 'models.dart';
+
+class FoodScore {
+  final String foodId, name, brand;
+  final int timesServed, timesLiked;
+
+  /// Average of the servings whose bowl was checked; null if none were.
+  final double? avgQuarters;
+  FoodScore(this.foodId, this.name, this.brand, this.timesServed, this.timesLiked, this.avgQuarters);
+  double get likedRatio => timesServed == 0 ? 0 : timesLiked / timesServed;
+
+  /// 0..1: thumbs-ups count a bit more than how much was eaten.
+  double get score => likedRatio * 0.6 + ((avgQuarters ?? 2.0) / 4.0) * 0.4;
+}
+
+/// One visit by a pet to a station, with what was in the bowl then.
+class PetStationMeal {
+  final StationVisit visit;
+  final String stationName;
+  final List<StationFeeding> servings;
+
+  /// How many different pets ate from the same fill.
+  final int petsSharing;
+  PetStationMeal(this.visit, this.stationName, this.servings, this.petsSharing);
+}
+
+List<PetStationMeal> stationMealsFor(String petId, List<StationVisit> visits, List<StationFeeding> fills, List<Station> stations) {
+  final names = {for (final s in stations) s.id: s.name};
+  final byFill = <String, List<StationFeeding>>{};
+  for (final f in fills) {
+    byFill.putIfAbsent(f.feedingId, () => []).add(f);
+  }
+  final sharing = <String, Set<String>>{};
+  for (final v in visits) {
+    if (v.feedingId != null && v.petId != null) sharing.putIfAbsent(v.feedingId!, () => {}).add(v.petId!);
+  }
+  return [
+    for (final v in visits.where((v) => v.petId == petId))
+      PetStationMeal(v, names[v.stationId] ?? 'a station', byFill[v.feedingId] ?? const [], sharing[v.feedingId]?.length ?? 1),
+  ]..sort((a, b) => b.visit.timestamp.compareTo(a.visit.timestamp));
+}
+
+/// Favorite foods from meals and station visits. A shared fill counts toward likes but not the amount.
+List<FoodScore> foodScores(String petId, List<Meal> meals, List<PetStationMeal> stationMeals, List<Food> foods) {
+  final byId = {for (final f in foods) f.id: f};
+  final served = <String, int>{}, liked = <String, int>{}, qCount = <String, int>{};
+  final qSum = <String, double>{};
+  void add(String? foodId, bool l, int q, bool countAmount) {
+    if (foodId == null || !byId.containsKey(foodId)) return;
+    served[foodId] = (served[foodId] ?? 0) + 1;
+    if (l) liked[foodId] = (liked[foodId] ?? 0) + 1;
+    if (countAmount && q >= 0) {
+      qSum[foodId] = (qSum[foodId] ?? 0) + q;
+      qCount[foodId] = (qCount[foodId] ?? 0) + 1;
+    }
+  }
+
+  for (final m in meals.where((m) => m.petId == petId)) {
+    add(m.foodId, m.liked, m.quartersEaten, true);
+  }
+  for (final sm in stationMeals) {
+    for (final f in sm.servings) {
+      add(f.foodId, sm.visit.liked, f.quartersEaten, sm.petsSharing <= 1);
+    }
+  }
+  return [
+    for (final id in served.keys)
+      FoodScore(id, byId[id]!.name, byId[id]!.brand, served[id]!, liked[id] ?? 0, qCount[id] == null ? null : qSum[id]! / qCount[id]!),
+  ]..sort((a, b) {
+      final c = b.score.compareTo(a.score);
+      return c != 0 ? c : b.timesServed.compareTo(a.timesServed);
+    });
+}

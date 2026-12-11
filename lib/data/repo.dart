@@ -27,16 +27,23 @@ class Repo {
       _col(hid, col).snapshots().map((s) => s.docs.map((d) => parseDoc(d, from)).whereType<T>().toList());
 
   Stream<Household?> watchHousehold(String hid) => _households.doc(hid).snapshots().map((d) {
-        final m = d.data();
-        if (m == null) return null;
-        return Household(d.id, (m['name'] as String?) ?? 'Household', (m['inviteCode'] as String?) ?? '', (m['ownerUid'] as String?) ?? '',
-            ((m['memberUids'] as List?) ?? const []).cast<String>(),
-            ((m['memberNames'] as Map?) ?? const {}).map((k, v) => MapEntry(k as String, '$v')));
-      });
+    final m = d.data();
+    if (m == null) return null;
+    return Household(
+      d.id,
+      (m['name'] as String?) ?? 'Household',
+      (m['inviteCode'] as String?) ?? '',
+      (m['ownerUid'] as String?) ?? '',
+      ((m['memberUids'] as List?) ?? const []).cast<String>(),
+      ((m['memberNames'] as Map?) ?? const {}).map((k, v) => MapEntry(k as String, '$v')),
+    );
+  });
 
   // Writes don't wait for the server. Firebase keeps them on the phone and sends them
   // when it's online, so saving works without signal.
   void save(String hid, String col, Record r) => _col(hid, col).doc(r.id).set(r.toMap());
+
+  void saveMap(String hid, String col, String id, Json map) => _col(hid, col).doc(id).set(map);
 
   void saveAll(String hid, String col, Iterable<Record> rs) {
     final batch = db.batch();
@@ -98,9 +105,9 @@ class Repo {
 
   /// Takes this account off the household (not for the head of household).
   Future<void> leaveHousehold(String hid, String uid) => _households.doc(hid).update({
-        'memberUids': FieldValue.arrayRemove([uid]),
-        'memberNames.$uid': FieldValue.delete(),
-      });
+    'memberUids': FieldValue.arrayRemove([uid]),
+    'memberNames.$uid': FieldValue.delete(),
+  });
 
   /// Makes a new invite code; the old one stops working. Optionally removes a phone
   /// at the same time, so it can't come back with the code it knew.

@@ -26,13 +26,10 @@ class PetTrackerApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    ThemeData theme(Brightness b) => ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2E7D6B), brightness: b));
-    return MaterialApp(
-      title: 'Pet Tracker',
-      theme: theme(Brightness.light),
-      darkTheme: theme(Brightness.dark),
-      home: const _Gate(),
+    ThemeData theme(Brightness b) => ThemeData(
+      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2E7D6B), brightness: b),
     );
+    return MaterialApp(title: 'Pet Tracker', theme: theme(Brightness.light), darkTheme: theme(Brightness.dark), home: const _Gate());
   }
 }
 
@@ -117,20 +114,27 @@ class _MainTabsState extends ConsumerState<MainTabs> {
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Text(friendlyError(household.error!), textAlign: TextAlign.center),
-              TextButton(onPressed: () => ref.read(householdIdProvider.notifier).set(null), child: const Text('Choose a household')),
-            ]),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(friendlyError(household.error!), textAlign: TextAlign.center),
+                TextButton(onPressed: () => ref.read(householdIdProvider.notifier).set(null), child: const Text('Choose a household')),
+              ],
+            ),
           ),
         ),
       );
     }
     final pages = [HomeScreen(onOpenSettings: () => setState(() => tab = 2)), const CalendarScreen(), const SettingsScreen()];
     return Scaffold(
-      body: Column(children: [
-        Expanded(child: IndexedStack(index: tab, children: pages)),
-        if (tab == 0) const SafeArea(top: false, child: WhoAreYouCard()),
-      ]),
+      body: Column(
+        children: [
+          Expanded(
+            child: IndexedStack(index: tab, children: pages),
+          ),
+          if (tab == 0) const SafeArea(top: false, child: WhoAreYouCard()),
+        ],
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab,
         onDestinationSelected: (i) => setState(() => tab = i),
@@ -146,4 +150,3 @@ class _MainTabsState extends ConsumerState<MainTabs> {
     );
   }
 }
-

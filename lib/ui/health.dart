@@ -49,77 +49,84 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
 
     return Scaffold(
       appBar: AppBar(title: Text('Health & meds · ${pet?.name ?? ''}')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        Text('What happened? Tap each one, and use + if it happened more than once.', style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: 8),
-        for (final t in HealthType.values)
-          Card(
-            color: counts[t]! > 0 ? scheme.primaryContainer : scheme.surfaceContainerLow,
-            child: InkWell(
-              onTap: () => setState(() => counts[t] = counts[t]! > 0 ? 0 : 1),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-                child: Row(children: [
-                  Expanded(child: Text('${t.emoji}  ${t.label}', style: Theme.of(context).textTheme.titleMedium)),
-                  CountStepper(value: counts[t]!, onChanged: (v) => setState(() => counts[t] = v)),
-                ]),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text('What happened? Tap each one, and use + if it happened more than once.', style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 8),
+          for (final t in HealthType.values)
+            Card(
+              color: counts[t]! > 0 ? scheme.primaryContainer : scheme.surfaceContainerLow,
+              child: InkWell(
+                onTap: () => setState(() => counts[t] = counts[t]! > 0 ? 0 : 1),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                  child: Row(
+                    children: [
+                      Expanded(child: Text('${t.emoji}  ${t.label}', style: Theme.of(context).textTheme.titleMedium)),
+                      CountStepper(value: counts[t]!, onChanged: (v) => setState(() => counts[t] = v)),
+                    ],
+                  ),
+                ),
               ),
             ),
+          const SizedBox(height: 8),
+          MedsSection(
+            forms: meds,
+            knownNames: knownMedNames(ref, widget.petId),
+            inFood: false,
+            title: '💊 Medication',
+            subtitle: 'Pill, injection, liquid, or cream',
+            onChanged: () => setState(() {}),
           ),
-        const SizedBox(height: 8),
-        MedsSection(
-          forms: meds,
-          knownNames: knownMedNames(ref, widget.petId),
-          inFood: false,
-          title: '💊 Medication',
-          subtitle: 'Pill, injection, liquid, or cream',
-          onChanged: () => setState(() {}),
-        ),
-        const SizedBox(height: 16),
-        Labeled('When', DateTimeField(value: when, onChanged: (v) => setState(() => when = v))),
-        const SizedBox(height: 16),
-        TextField(
-          controller: notes,
-          minLines: 2,
-          maxLines: 5,
-          onChanged: (_) => setState(() {}),
-          decoration: InputDecoration(labelText: other ? 'Describe it' : 'Notes (color, amount, where...)', border: const OutlineInputBorder()),
-        ),
-        const SizedBox(height: 16),
-        Labeled('Photo', PhotoField(path: photoPath, onChanged: (p) => setState(() => photoPath = p))),
-        const SizedBox(height: 16),
-        Labeled('Who found it?', MemberPicker(members: members, selected: memberId, onChanged: (v) => setState(() => memberId = v))),
-        const SizedBox(height: 16),
-        FilledButton(
-          onPressed: canSave
-              ? () {
-                  final time = when ?? nowMs();
-                  var photoUsed = false;
-                  final events = [
-                    for (final t in HealthType.values)
-                      if (counts[t]! > 0)
-                        HealthEvent(
-                          petId: widget.petId,
-                          type: t.key,
-                          count: counts[t]!,
-                          notes: notes.text.trim(),
-                          // Attach the photo to one entry, so deleting another keeps it.
-                          photoPath: photoUsed ? null : (() {
-                            photoUsed = true;
-                            return photoPath;
-                          })(),
-                          memberId: memberId,
-                          timestamp: time,
-                        ),
-                  ];
-                  ref.read(storeProvider).logHealth(events, meds.map((m) => m.toDose(widget.petId, memberId, time)).toList());
-                  Navigator.pop(context);
-                }
-              : null,
-          child: const Text('Save'),
-        ),
-        const SizedBox(height: 24),
-      ]),
+          const SizedBox(height: 16),
+          Labeled('When', DateTimeField(value: when, onChanged: (v) => setState(() => when = v))),
+          const SizedBox(height: 16),
+          TextField(
+            controller: notes,
+            minLines: 2,
+            maxLines: 5,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(labelText: other ? 'Describe it' : 'Notes (color, amount, where...)', border: const OutlineInputBorder()),
+          ),
+          const SizedBox(height: 16),
+          Labeled('Photo', PhotoField(path: photoPath, onChanged: (p) => setState(() => photoPath = p))),
+          const SizedBox(height: 16),
+          Labeled('Who found it?', MemberPicker(members: members, selected: memberId, onChanged: (v) => setState(() => memberId = v))),
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: canSave
+                ? () {
+                    final time = when ?? nowMs();
+                    var photoUsed = false;
+                    final events = [
+                      for (final t in HealthType.values)
+                        if (counts[t]! > 0)
+                          HealthEvent(
+                            petId: widget.petId,
+                            type: t.key,
+                            count: counts[t]!,
+                            notes: notes.text.trim(),
+                            // Attach the photo to one entry, so deleting another keeps it.
+                            photoPath: photoUsed
+                                ? null
+                                : (() {
+                                    photoUsed = true;
+                                    return photoPath;
+                                  })(),
+                            memberId: memberId,
+                            timestamp: time,
+                          ),
+                    ];
+                    ref.read(storeProvider).logHealth(events, meds.map((m) => m.toDose(widget.petId, memberId, time)).toList());
+                    Navigator.pop(context);
+                  }
+                : null,
+            child: const Text('Save'),
+          ),
+          const SizedBox(height: 24),
+        ],
+      ),
     );
   }
 }

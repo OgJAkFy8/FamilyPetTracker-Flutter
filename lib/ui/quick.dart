@@ -1,0 +1,261 @@
+// One-tap buttons on a pet's page, like a traffic app's "report" buttons: each tap
+// logs right away with the current time, and the note that pops up offers Undo and
+// Change time.
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../data/models.dart';
+import '../state.dart';
+import '../util/format.dart';
+import 'feed.dart';
+import 'health.dart';
+import 'walk.dart';
+import 'widgets.dart';
+
+class QuickActions extends ConsumerWidget {
+  const QuickActions({super.key, required this.pet, required this.onArrived});
+  final Pet pet;
+
+  /// Called after an arrival is logged, to ask about feeding stations.
+  final void Function(int time) onArrived;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final advanced = ref.watch(advancedModeProvider);
+    final store = ref.read(storeProvider);
+    void open(Widget page) => Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+
+    void health(HealthType t) {
+      final e = HealthEvent(petId: pet.id, type: t.key, memberId: ref.read(currentMemberIdProvider));
+      store.logHealth([e], const []);
+      showLogged(context, ref, '${t.emoji} ${t.label}', Col.health, [e]);
+    }
+
+    void presence(bool arrived) {
+      final e = PresenceEvent(petId: pet.id, arrived: arrived, memberId: ref.read(currentMemberIdProvider));
+      store.logPresence(e);
+      showLogged(context, ref, arrived ? '🏠 Arrived' : '🌳 Left', Col.presence, [e]);
+      if (arrived) onArrived(e.timestamp);
+    }
+
+    final buttons = <(String, String, VoidCallback, VoidCallback?)>[
+      (
+        '🍽️',
+        'Feed',
+        advanced ? () => open(FeedScreen(petId: pet.id)) : () => showFeedSheet(context, ref, pet),
+        () => open(FeedScreen(petId: pet.id)),
+      ),
+      ('💧', 'Pee', () => health(HealthType.pee), null),
+      ('💩', 'Poop', () => health(HealthType.poop), null),
+      ('🤢', 'Vomit', () => health(HealthType.vomit), null),
+      ('🧶', 'Hairball', () => health(HealthType.hairball), null),
+      ('💊', 'Meds', () => showMedSheet(context, ref, pet), null),
+      if (pet.outdoor) ('🏠', 'Arrived', () => presence(true), null),
+      if (pet.outdoor) ('🌳', 'Left', () => presence(false), null),
+      if (pet.walks) ('🦮', 'Walk', () => open(WalkScreen(petId: pet.id)), null),
+      ('📝', 'More', () => open(HealthScreen(petId: pet.id)), null),
+    ];
+
+    return GridView.count(
+      crossAxisCount: 4,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      mainAxisSpacing: 8,
+      crossAxisSpacing: 8,
+      childAspectRatio: 0.95,
+      children: [
+        for (final (emoji, label, onTap, onLong) in buttons)
+          Material(
+            color: Theme.of(context).colorScheme.secondaryContainer,
+            borderRadius: BorderRadius.circular(16),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: onTap,
+              onLongPress: onLong,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(emoji, style: const TextStyle(fontSize: 30)),
+                  const SizedBox(height: 4),
+                  Text(label, style: Theme.of(context).textTheme.labelLarge),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// "Logged 🤢 Vomit at 2:14 PM" with Undo and Change time.
+void showLogged(BuildContext context, WidgetRef ref, String what, String col, List<Record> records) {
+  final messenger = ScaffoldMessenger.of(context);
+  final time = (records.first.toMap()['timestamp'] as int?) ?? nowMs();
+  messenger.hideCurrentSnackBar();
+  messenger.showSnackBar(
+    SnackBar(
+      duration: const Duration(seconds: 6),
+      content: Text('Logged $what at ${formatTime(time)}'),
+      action: SnackBarAction(label: 'Change time', onPressed: () => editEntry(context, ref, col, records.first)),
+      showCloseIcon: false,
+    ),
+  );
+}
+
+/// Basic feeding: one tap for the usual combinations.
+Future<void> showFeedSheet(BuildContext context, WidgetRef ref, Pet pet) async {
+  final store = ref.read(storeProvider);
+  final choice = await showModalBottomSheet<int>(
+    context: context,
+    showDragHandle: true,
+    builder: (c) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [
+            Text('Feed ${pet.name}', style: Theme.of(c).textTheme.titleLarge),
+            FilledButton(onPressed: () => Navigator.pop(c, 0), child: const Text('🥫 + 🥣  Wet + Dry')),
+            FilledButton.tonal(onPressed: () => Navigator.pop(c, 1), child: const Text('🥣  Dry')),
+            FilledButton.tonal(onPressed: () => Navigator.pop(c, 2), child: const Text('🥫  Wet')),
+            OutlinedButton(onPressed: () => Navigator.pop(c, 3), child: const Text('➕  Top off the dry bowl')),
+            TextButton(onPressed: () => Navigator.pop(c, 4), child: const Text('More options (food, meds, last meal)')),
+          ],
+        ),
+      ),
+    ),
+  );
+  if (choice == null || !context.mounted) return;
+  if (choice == 4) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => FeedScreen(petId: pet.id)));
+    return;
+  }
+  final (types, topOff, label) = switch (choice) {
+    0 => ([FoodType.wet, FoodType.dry], false, '🍽️ Wet + Dry'),
+    1 => ([FoodType.dry], false, '🥣 Dry'),
+    2 => ([FoodType.wet], false, '🥫 Wet'),
+    _ => ([FoodType.dry], true, '➕ Top off'),
+  };
+  final saved = store.quickFeed(pet.id, types, topOff: topOff);
+  showLogged(context, ref, label, Col.meals, saved);
+}
+
+/// Meds: one tap for a medicine given before, or the full form.
+Future<void> showMedSheet(BuildContext context, WidgetRef ref, Pet pet) async {
+  final names = knownMedNames(ref, pet.id);
+  if (names.isEmpty) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => HealthScreen(petId: pet.id)));
+    return;
+  }
+  final last = {for (final d in (ref.read(medsProvider).value ?? const <MedDose>[]).where((d) => d.petId == pet.id)) d.name: d};
+  final name = await showModalBottomSheet<String>(
+    context: context,
+    showDragHandle: true,
+    builder: (c) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [
+            Text('Meds for ${pet.name}', style: Theme.of(c).textTheme.titleLarge),
+            for (final n in names)
+              FilledButton.tonal(
+                onPressed: () => Navigator.pop(c, n),
+                child: Text('💊  $n${last[n]?.dose.isNotEmpty == true ? ' ${last[n]!.dose}' : ''}'),
+              ),
+            TextButton(onPressed: () => Navigator.pop(c, ''), child: const Text('Something else, or refused')),
+          ],
+        ),
+      ),
+    ),
+  );
+  if (name == null || !context.mounted) return;
+  if (name.isEmpty) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => HealthScreen(petId: pet.id)));
+    return;
+  }
+  final prev = last[name];
+  final d = MedDose(
+    petId: pet.id,
+    name: name,
+    dose: prev?.dose ?? '',
+    method: prev?.method ?? MedMethod.pill.key,
+    memberId: ref.read(currentMemberIdProvider),
+  );
+  ref.read(storeProvider).logHealth(const [], [d]);
+  showLogged(context, ref, '💊 $name', Col.meds, [d]);
+}
+
+/// Change when something happened, which pet it was, or the notes; or delete it.
+Future<void> editEntry(BuildContext context, WidgetRef ref, String col, Record r) async {
+  final map = r.toMap();
+  final pets = ref.read(petsProvider).value ?? const <Pet>[];
+  int when = (map['timestamp'] as int?) ?? nowMs();
+  String? petId = map['petId'] as String?;
+  final notes = TextEditingController(text: (map['notes'] as String?) ?? '');
+  final isFeeding = map['feedingId'] != null && (col == Col.meals || col == Col.meds);
+  final result = await showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (c) => StatefulBuilder(
+      builder: (c, setLocal) => Padding(
+        padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.of(c).viewInsets.bottom),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 12,
+          children: [
+            Text('Edit entry', style: Theme.of(c).textTheme.titleLarge),
+            Labeled('When', DateTimeField(value: when, onChanged: (v) => setLocal(() => when = v ?? nowMs()))),
+            if (isFeeding) Text('The whole feeding moves together.', style: Theme.of(c).textTheme.bodySmall),
+            if (petId != null && pets.length > 1)
+              Labeled(
+                'Pet',
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final p in pets) ChoiceChip(label: Text(p.name), selected: p.id == petId, onSelected: (_) => setLocal(() => petId = p.id)),
+                  ],
+                ),
+              ),
+            if (map.containsKey('notes'))
+              TextField(
+                controller: notes,
+                decoration: const InputDecoration(labelText: 'Notes', border: OutlineInputBorder()),
+              ),
+            Row(
+              children: [
+                TextButton.icon(onPressed: () => Navigator.pop(c, 'delete'), icon: const Icon(Icons.delete_outline), label: const Text('Delete')),
+                const Spacer(),
+                TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+                FilledButton(onPressed: () => Navigator.pop(c, 'save'), child: const Text('Save')),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+  final text = notes.text.trim();
+  notes.dispose();
+  if (result == null || !context.mounted) return;
+  final store = ref.read(storeProvider);
+  if (result == 'delete') {
+    if (!await confirmDelete(context, isFeeding ? 'this feeding' : 'this entry')) return;
+    if (isFeeding) {
+      final fid = map['feedingId'];
+      store.undo(Col.meals, (ref.read(mealsProvider).value ?? const <Meal>[]).where((m) => m.feedingId == fid).map((m) => m.id));
+      store.undo(Col.meds, (ref.read(medsProvider).value ?? const <MedDose>[]).where((d) => d.feedingId == fid).map((d) => d.id));
+    } else {
+      store.undo(col, [r.id]);
+    }
+    return;
+  }
+  store.editEntry(col, r, time: when, petId: petId, notes: text);
+}

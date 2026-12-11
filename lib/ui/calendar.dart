@@ -73,44 +73,66 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         tooltip: 'Add reminder',
         child: const Icon(Icons.add),
       ),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        if (allowed == false)
-          Card(
-            color: Theme.of(context).colorScheme.errorContainer,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [
-                const Text("Reminders can't pop up yet. Allow notifications so you don't miss meds."),
-                FilledButton(
-                  onPressed: () async {
-                    final ok = await Notifications.instance.requestPermission();
-                    setState(() => allowed = ok);
-                  },
-                  child: const Text('Allow notifications'),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (allowed == false)
+            Card(
+              color: Theme.of(context).colorScheme.errorContainer,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 8,
+                  children: [
+                    const Text("Reminders can't pop up yet. Allow notifications so you don't miss meds."),
+                    FilledButton(
+                      onPressed: () async {
+                        final ok = await Notifications.instance.requestPermission();
+                        setState(() => allowed = ok);
+                      },
+                      child: const Text('Allow notifications'),
+                    ),
+                  ],
                 ),
-              ]),
+              ),
             ),
+          Row(
+            spacing: 14,
+            children: [
+              for (final (c, label) in [(missedColor, 'Missed'), (todayColor, 'Today'), (tomorrowColor, 'Tomorrow')])
+                Row(
+                  children: [
+                    Container(
+                      width: 9,
+                      height: 9,
+                      decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+                    ),
+                    Text(' $label', style: Theme.of(context).textTheme.labelMedium),
+                  ],
+                ),
+            ],
           ),
-        Row(spacing: 14, children: [
-          for (final (c, label) in [(missedColor, 'Missed'), (todayColor, 'Today'), (tomorrowColor, 'Tomorrow')])
-            Row(children: [
-              Container(width: 9, height: 9, decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
-              Text(' $label', style: Theme.of(context).textTheme.labelMedium),
+          _monthGrid(
+            context,
+            (d) => statusDotColor([
+              for (final r in active)
+                if (occursOn(r, d)) statusOn(r, d, now: now),
             ]),
-        ]),
-        _monthGrid(context, (d) => statusDotColor([for (final r in active) if (occursOn(r, d)) statusOn(r, d, now: now)])),
-        const SizedBox(height: 8),
-        Text(formatFullDate(selected), style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        if (day.isEmpty) const EmptyState('📅', 'Nothing this day', 'Tap + to add a med, vet visit, or feeding reminder.'),
-        for (final r in day) _row(context, r, statusOn(r, selected, now: now), pets, members, () => open(ReminderEditScreen(reminderId: r.id))),
-        if (paused.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Text('Turned off', style: Theme.of(context).textTheme.titleSmall),
-          for (final r in paused) _row(context, r, null, pets, members, () => open(ReminderEditScreen(reminderId: r.id))),
+          ),
+          const SizedBox(height: 8),
+          Text(formatFullDate(selected), style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          if (day.isEmpty) const EmptyState('📅', 'Nothing this day', 'Tap + to add a med, vet visit, or feeding reminder.'),
+          for (final r in day) _row(context, r, statusOn(r, selected, now: now), pets, members, () => open(ReminderEditScreen(reminderId: r.id))),
+          if (paused.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text('Turned off', style: Theme.of(context).textTheme.titleSmall),
+            for (final r in paused) _row(context, r, null, pets, members, () => open(ReminderEditScreen(reminderId: r.id))),
+          ],
+          const SizedBox(height: 72),
         ],
-        const SizedBox(height: 72),
-      ]),
+      ),
     );
   }
 
@@ -120,54 +142,75 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final offset = DateTime(month.year, month.month, 1).weekday % 7; // Sunday first
     final days = DateTime(month.year, month.month + 1, 0).day;
     final rows = (offset + days + 6) ~/ 7;
-    return Column(children: [
-      Row(children: [
-        IconButton(onPressed: () => setState(() => month = DateTime(month.year, month.month - 1)), icon: const Icon(Icons.chevron_left)),
-        Expanded(child: Text(DateFormat.yMMMM().format(month), textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium)),
-        IconButton(onPressed: () => setState(() => month = DateTime(month.year, month.month + 1)), icon: const Icon(Icons.chevron_right)),
-      ]),
-      Row(children: [
-        for (final d in ['S', 'M', 'T', 'W', 'T', 'F', 'S'])
-          Expanded(child: Text(d, textAlign: TextAlign.center, style: Theme.of(context).textTheme.labelMedium)),
-      ]),
-      for (var row = 0; row < rows; row++)
-        Row(children: [
-          for (var col = 0; col < 7; col++)
+    return Column(
+      children: [
+        Row(
+          children: [
+            IconButton(onPressed: () => setState(() => month = DateTime(month.year, month.month - 1)), icon: const Icon(Icons.chevron_left)),
             Expanded(
-              child: Builder(builder: (_) {
-                final n = row * 7 + col - offset + 1;
-                if (n < 1 || n > days) return const SizedBox();
-                final date = DateTime(month.year, month.month, n);
-                final isSelected = date == selected;
-                final c = dot(date);
-                return AspectRatio(
-                  aspectRatio: 1,
-                  child: Padding(
-                    padding: const EdgeInsets.all(2),
-                    child: InkWell(
-                      customBorder: const CircleBorder(),
-                      onTap: () => setState(() => selected = date),
-                      child: Ink(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: isSelected ? scheme.primary : (date == today ? scheme.primaryContainer : null),
-                        ),
-                        child: Stack(alignment: Alignment.center, children: [
-                          Text('$n', style: TextStyle(color: isSelected ? scheme.onPrimary : scheme.onSurface)),
-                          if (c != null)
-                            Positioned(
-                              bottom: 4,
-                              child: Container(width: 7, height: 7, decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
-                            ),
-                        ]),
-                      ),
-                    ),
-                  ),
-                );
-              }),
+              child: Text(DateFormat.yMMMM().format(month), textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
             ),
-        ]),
-    ]);
+            IconButton(onPressed: () => setState(() => month = DateTime(month.year, month.month + 1)), icon: const Icon(Icons.chevron_right)),
+          ],
+        ),
+        Row(
+          children: [
+            for (final d in ['S', 'M', 'T', 'W', 'T', 'F', 'S'])
+              Expanded(
+                child: Text(d, textAlign: TextAlign.center, style: Theme.of(context).textTheme.labelMedium),
+              ),
+          ],
+        ),
+        for (var row = 0; row < rows; row++)
+          Row(
+            children: [
+              for (var col = 0; col < 7; col++)
+                Expanded(
+                  child: Builder(
+                    builder: (_) {
+                      final n = row * 7 + col - offset + 1;
+                      if (n < 1 || n > days) return const SizedBox();
+                      final date = DateTime(month.year, month.month, n);
+                      final isSelected = date == selected;
+                      final c = dot(date);
+                      return AspectRatio(
+                        aspectRatio: 1,
+                        child: Padding(
+                          padding: const EdgeInsets.all(2),
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: () => setState(() => selected = date),
+                            child: Ink(
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: isSelected ? scheme.primary : (date == today ? scheme.primaryContainer : null),
+                              ),
+                              child: Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  Text('$n', style: TextStyle(color: isSelected ? scheme.onPrimary : scheme.onSurface)),
+                                  if (c != null)
+                                    Positioned(
+                                      bottom: 4,
+                                      child: Container(
+                                        width: 7,
+                                        height: 7,
+                                        decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+      ],
+    );
   }
 
   Widget _row(BuildContext context, Reminder r, ReminderStatus? status, Map<String, String> pets, Map<String, String> members, VoidCallback onTap) {
@@ -186,21 +229,34 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: Row(children: [
-            Text(kind.emoji, style: const TextStyle(fontSize: 26)),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(r.title, style: Theme.of(context).textTheme.titleMedium),
-                Text(details, style: Theme.of(context).textTheme.bodySmall),
-                if (status == ReminderStatus.missed) Text('Missed', style: TextStyle(color: missedColor, fontWeight: FontWeight.w600)),
-                if (status == ReminderStatus.done) Text('✓ Done', style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w600)),
-              ]),
-            ),
-            if (status == ReminderStatus.missed || status == ReminderStatus.today || status == ReminderStatus.past)
-              FilledButton.tonal(onPressed: () => store.setReminderDone(r, at, true), child: const Text('Done')),
-            if (status == ReminderStatus.done) TextButton(onPressed: () => store.setReminderDone(r, at, false), child: const Text('Undo')),
-          ]),
+          child: Row(
+            children: [
+              Text(kind.emoji, style: const TextStyle(fontSize: 26)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(r.title, style: Theme.of(context).textTheme.titleMedium),
+                    Text(details, style: Theme.of(context).textTheme.bodySmall),
+                    if (status == ReminderStatus.missed)
+                      Text(
+                        'Missed',
+                        style: TextStyle(color: missedColor, fontWeight: FontWeight.w600),
+                      ),
+                    if (status == ReminderStatus.done)
+                      Text(
+                        '✓ Done',
+                        style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w600),
+                      ),
+                  ],
+                ),
+              ),
+              if (status == ReminderStatus.missed || status == ReminderStatus.today || status == ReminderStatus.past)
+                FilledButton.tonal(onPressed: () => store.setReminderDone(r, at, true), child: const Text('Done')),
+              if (status == ReminderStatus.done) TextButton(onPressed: () => store.setReminderDone(r, at, false), child: const Text('Undo')),
+            ],
+          ),
         ),
       ),
     );

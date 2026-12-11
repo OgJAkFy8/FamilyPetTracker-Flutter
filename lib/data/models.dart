@@ -33,39 +33,40 @@ class Pet implements Record {
 
   /// Shows a Walk button and walk totals, e.g. for dogs.
   final bool walks;
-  Pet(
-      {String? id,
-      required this.name,
-      this.species = 'Cat',
-      this.notes = '',
-      this.photoPath,
-      int? createdAt,
-      this.outdoor = false,
-      bool? walks})
-      : id = id ?? newId(),
-        createdAt = createdAt ?? nowMs(),
-        walks = walks ?? species == 'Dog';
+  Pet({String? id, required this.name, this.species = 'Cat', this.notes = '', this.photoPath, int? createdAt, this.outdoor = false, bool? walks})
+    : id = id ?? newId(),
+      createdAt = createdAt ?? nowMs(),
+      walks = walks ?? species == 'Dog';
   factory Pet.fromDoc(String id, Json d) => Pet(
-      id: id,
-      name: _s(d, 'name', '?'),
-      species: _s(d, 'species', 'Other'),
-      notes: _s(d, 'notes'),
-      photoPath: _sn(d, 'photoPath'),
-      createdAt: _i(d, 'createdAt'),
-      outdoor: _b(d, 'outdoor'),
-      walks: d['walks'] as bool?);
+    id: id,
+    name: _s(d, 'name', '?'),
+    species: _s(d, 'species', 'Other'),
+    notes: _s(d, 'notes'),
+    photoPath: _sn(d, 'photoPath'),
+    createdAt: _i(d, 'createdAt'),
+    outdoor: _b(d, 'outdoor'),
+    walks: d['walks'] as bool?,
+  );
   @override
-  Json toMap() =>
-      {'name': name, 'species': species, 'photoPath': photoPath, 'notes': notes, 'createdAt': createdAt, 'outdoor': outdoor, 'walks': walks};
+  Json toMap() => {
+    'name': name,
+    'species': species,
+    'photoPath': photoPath,
+    'notes': notes,
+    'createdAt': createdAt,
+    'outdoor': outdoor,
+    'walks': walks,
+  };
   Pet copyWith({String? name, String? species, String? notes, String? photoPath, bool clearPhoto = false, bool? outdoor, bool? walks}) => Pet(
-      id: id,
-      name: name ?? this.name,
-      species: species ?? this.species,
-      notes: notes ?? this.notes,
-      photoPath: clearPhoto ? null : (photoPath ?? this.photoPath),
-      createdAt: createdAt,
-      outdoor: outdoor ?? this.outdoor,
-      walks: walks ?? this.walks);
+    id: id,
+    name: name ?? this.name,
+    species: species ?? this.species,
+    notes: notes ?? this.notes,
+    photoPath: clearPhoto ? null : (photoPath ?? this.photoPath),
+    createdAt: createdAt,
+    outdoor: outdoor ?? this.outdoor,
+    walks: walks ?? this.walks,
+  );
 }
 
 class Member implements Record {
@@ -84,8 +85,8 @@ class Food implements Record {
   final String name, brand, flavor, size;
   final String? barcode;
   Food({String? id, required this.name, this.brand = '', this.flavor = '', this.size = '', this.barcode}) : id = id ?? newId();
-  factory Food.fromDoc(String id, Json d) => Food(
-      id: id, name: _s(d, 'name', '?'), brand: _s(d, 'brand'), flavor: _s(d, 'flavor'), size: _s(d, 'size'), barcode: _sn(d, 'barcode'));
+  factory Food.fromDoc(String id, Json d) =>
+      Food(id: id, name: _s(d, 'name', '?'), brand: _s(d, 'brand'), flavor: _s(d, 'flavor'), size: _s(d, 'size'), barcode: _sn(d, 'barcode'));
   @override
   Json toMap() => {'name': name, 'brand': brand, 'flavor': flavor, 'size': size, 'barcode': barcode};
 
@@ -110,59 +111,75 @@ class Meal implements Record {
   final String petId;
   final String? foodId, photoPath, memberId, feedingId;
   final int quartersEaten, timestamp;
+
+  /// How much was served, in quarters of the usual portion (4 = a whole can).
+  final int portion;
+
+  /// Added to a bowl that was already down, rather than a fresh bowl.
+  final bool topOff;
   final bool liked;
   final String notes, foodType;
-  Meal(
-      {String? id,
-      required this.petId,
-      this.foodId,
-      this.quartersEaten = notChecked,
-      this.liked = false,
-      this.photoPath,
-      this.memberId,
-      this.notes = '',
-      int? timestamp,
-      this.foodType = 'DRY',
-      this.feedingId})
-      : id = id ?? newId(),
-        timestamp = timestamp ?? nowMs();
+  Meal({
+    String? id,
+    required this.petId,
+    this.foodId,
+    this.quartersEaten = notChecked,
+    this.portion = 4,
+    this.topOff = false,
+    this.liked = false,
+    this.photoPath,
+    this.memberId,
+    this.notes = '',
+    int? timestamp,
+    this.foodType = 'DRY',
+    this.feedingId,
+  }) : id = id ?? newId(),
+       timestamp = timestamp ?? nowMs();
   factory Meal.fromDoc(String id, Json d) => Meal(
-      id: id,
-      petId: _s(d, 'petId'),
-      foodId: _sn(d, 'foodId'),
-      quartersEaten: _i(d, 'quartersEaten', notChecked),
-      liked: _b(d, 'liked'),
-      photoPath: _sn(d, 'photoPath'),
-      memberId: _sn(d, 'memberId'),
-      notes: _s(d, 'notes'),
-      timestamp: _i(d, 'timestamp'),
-      foodType: _s(d, 'foodType', 'DRY'),
-      feedingId: _sn(d, 'feedingId'));
+    id: id,
+    petId: _s(d, 'petId'),
+    foodId: _sn(d, 'foodId'),
+    quartersEaten: _i(d, 'quartersEaten', notChecked),
+    portion: _i(d, 'portion', 4),
+    topOff: _b(d, 'topOff'),
+    liked: _b(d, 'liked'),
+    photoPath: _sn(d, 'photoPath'),
+    memberId: _sn(d, 'memberId'),
+    notes: _s(d, 'notes'),
+    timestamp: _i(d, 'timestamp'),
+    foodType: _s(d, 'foodType', 'DRY'),
+    feedingId: _sn(d, 'feedingId'),
+  );
   @override
   Json toMap() => {
-        'petId': petId,
-        'foodId': foodId,
-        'quartersEaten': quartersEaten,
-        'liked': liked,
-        'photoPath': photoPath,
-        'memberId': memberId,
-        'notes': notes,
-        'timestamp': timestamp,
-        'foodType': foodType,
-        'feedingId': feedingId,
-      };
+    'petId': petId,
+    'foodId': foodId,
+    'quartersEaten': quartersEaten,
+    'portion': portion,
+    'topOff': topOff,
+    'liked': liked,
+    'photoPath': photoPath,
+    'memberId': memberId,
+    'notes': notes,
+    'timestamp': timestamp,
+    'foodType': foodType,
+    'feedingId': feedingId,
+  };
   Meal withResult(int quarters, bool liked) => Meal(
-      id: id,
-      petId: petId,
-      foodId: foodId,
-      quartersEaten: quarters,
-      liked: liked,
-      photoPath: photoPath,
-      memberId: memberId,
-      notes: notes,
-      timestamp: timestamp,
-      foodType: foodType,
-      feedingId: feedingId);
+    id: id,
+    petId: petId,
+    foodId: foodId,
+    quartersEaten: quarters,
+    portion: portion,
+    topOff: topOff,
+    liked: liked,
+    photoPath: photoPath,
+    memberId: memberId,
+    notes: notes,
+    timestamp: timestamp,
+    foodType: foodType,
+    feedingId: feedingId,
+  );
 }
 
 enum HealthType {
@@ -185,19 +202,28 @@ class HealthEvent implements Record {
   final String? photoPath, memberId;
   final int timestamp, count;
   HealthEvent({String? id, required this.petId, required this.type, this.notes = '', this.photoPath, this.memberId, int? timestamp, this.count = 1})
-      : id = id ?? newId(),
-        timestamp = timestamp ?? nowMs();
+    : id = id ?? newId(),
+      timestamp = timestamp ?? nowMs();
   factory HealthEvent.fromDoc(String id, Json d) => HealthEvent(
-      id: id,
-      petId: _s(d, 'petId'),
-      type: _s(d, 'type', 'OTHER'),
-      notes: _s(d, 'notes'),
-      photoPath: _sn(d, 'photoPath'),
-      memberId: _sn(d, 'memberId'),
-      timestamp: _i(d, 'timestamp'),
-      count: _i(d, 'count', 1));
+    id: id,
+    petId: _s(d, 'petId'),
+    type: _s(d, 'type', 'OTHER'),
+    notes: _s(d, 'notes'),
+    photoPath: _sn(d, 'photoPath'),
+    memberId: _sn(d, 'memberId'),
+    timestamp: _i(d, 'timestamp'),
+    count: _i(d, 'count', 1),
+  );
   @override
-  Json toMap() => {'petId': petId, 'type': type, 'notes': notes, 'photoPath': photoPath, 'memberId': memberId, 'timestamp': timestamp, 'count': count};
+  Json toMap() => {
+    'petId': petId,
+    'type': type,
+    'notes': notes,
+    'photoPath': photoPath,
+    'memberId': memberId,
+    'timestamp': timestamp,
+    'count': count,
+  };
 }
 
 /// An outdoor pet showing up (arrived) or leaving.
@@ -209,10 +235,16 @@ class PresenceEvent implements Record {
   final String? memberId;
   final int timestamp;
   PresenceEvent({String? id, required this.petId, required this.arrived, this.notes = '', this.memberId, int? timestamp})
-      : id = id ?? newId(),
-        timestamp = timestamp ?? nowMs();
+    : id = id ?? newId(),
+      timestamp = timestamp ?? nowMs();
   factory PresenceEvent.fromDoc(String id, Json d) => PresenceEvent(
-      id: id, petId: _s(d, 'petId'), arrived: _b(d, 'arrived', true), notes: _s(d, 'notes'), memberId: _sn(d, 'memberId'), timestamp: _i(d, 'timestamp'));
+    id: id,
+    petId: _s(d, 'petId'),
+    arrived: _b(d, 'arrived', true),
+    notes: _s(d, 'notes'),
+    memberId: _sn(d, 'memberId'),
+    timestamp: _i(d, 'timestamp'),
+  );
   @override
   Json toMap() => {'petId': petId, 'arrived': arrived, 'notes': notes, 'memberId': memberId, 'timestamp': timestamp};
 }
@@ -255,57 +287,59 @@ class Reminder implements Record {
 
   /// Every occurrence up to this time has been marked done.
   final int doneThrough;
-  Reminder(
-      {String? id,
-      this.petId,
-      required this.title,
-      this.kind = 'MEDICATION',
-      required this.timeMillis,
-      this.repeat = 'NONE',
-      this.assignees = const [],
-      this.notes = '',
-      this.active = true,
-      this.doneThrough = 0})
-      : id = id ?? newId();
+  Reminder({
+    String? id,
+    this.petId,
+    required this.title,
+    this.kind = 'MEDICATION',
+    required this.timeMillis,
+    this.repeat = 'NONE',
+    this.assignees = const [],
+    this.notes = '',
+    this.active = true,
+    this.doneThrough = 0,
+  }) : id = id ?? newId();
   factory Reminder.fromDoc(String id, Json d) {
     final many = _s(d, 'assignedMemberIds').split(',').where((s) => s.isNotEmpty).toList();
     final one = _sn(d, 'assignedMemberId');
     return Reminder(
-        id: id,
-        petId: _sn(d, 'petId'),
-        title: _s(d, 'title', '?'),
-        kind: _s(d, 'kind', 'OTHER'),
-        timeMillis: _i(d, 'timeMillis'),
-        repeat: _s(d, 'repeat', 'NONE'),
-        assignees: many.isNotEmpty ? many : [?one],
-        notes: _s(d, 'notes'),
-        active: _b(d, 'active', true),
-        doneThrough: _i(d, 'doneThrough'));
+      id: id,
+      petId: _sn(d, 'petId'),
+      title: _s(d, 'title', '?'),
+      kind: _s(d, 'kind', 'OTHER'),
+      timeMillis: _i(d, 'timeMillis'),
+      repeat: _s(d, 'repeat', 'NONE'),
+      assignees: many.isNotEmpty ? many : [?one],
+      notes: _s(d, 'notes'),
+      active: _b(d, 'active', true),
+      doneThrough: _i(d, 'doneThrough'),
+    );
   }
   @override
   Json toMap() => {
-        'petId': petId,
-        'title': title,
-        'kind': kind,
-        'timeMillis': timeMillis,
-        'repeat': repeat,
-        'assignedMemberId': assignees.isEmpty ? null : assignees.first,
-        'assignedMemberIds': assignees.join(','),
-        'notes': notes,
-        'active': active,
-        'doneThrough': doneThrough,
-      };
+    'petId': petId,
+    'title': title,
+    'kind': kind,
+    'timeMillis': timeMillis,
+    'repeat': repeat,
+    'assignedMemberId': assignees.isEmpty ? null : assignees.first,
+    'assignedMemberIds': assignees.join(','),
+    'notes': notes,
+    'active': active,
+    'doneThrough': doneThrough,
+  };
   Reminder withDoneThrough(int t) => Reminder(
-      id: id,
-      petId: petId,
-      title: title,
-      kind: kind,
-      timeMillis: timeMillis,
-      repeat: repeat,
-      assignees: assignees,
-      notes: notes,
-      active: active,
-      doneThrough: t);
+    id: id,
+    petId: petId,
+    title: title,
+    kind: kind,
+    timeMillis: timeMillis,
+    repeat: repeat,
+    assignees: assignees,
+    notes: notes,
+    active: active,
+    doneThrough: t,
+  );
 
   /// Whether this reminder should ring on the phone of [memberId].
   bool ringsFor(String? memberId) => assignees.isEmpty || memberId == null || assignees.contains(memberId);
@@ -320,9 +354,7 @@ class Station implements Record {
   /// Pets who usually eat here, comma-separated ids.
   final String petIds;
   final int createdAt;
-  Station({String? id, required this.name, this.petIds = '', this.notes = '', int? createdAt})
-      : id = id ?? newId(),
-        createdAt = createdAt ?? nowMs();
+  Station({String? id, required this.name, this.petIds = '', this.notes = '', int? createdAt}) : id = id ?? newId(), createdAt = createdAt ?? nowMs();
   List<String> get petIdList => petIds.split(',').where((s) => s.isNotEmpty).toList();
   factory Station.fromDoc(String id, Json d) =>
       Station(id: id, name: _s(d, 'name', '?'), petIds: _s(d, 'petIds'), notes: _s(d, 'notes'), createdAt: _i(d, 'createdAt'));
@@ -336,53 +368,55 @@ class StationFeeding implements Record {
   final String stationId, feedingId, foodType, notes;
   final String? foodId, photoPath, memberId;
   final int quartersEaten, timestamp;
-  StationFeeding(
-      {String? id,
-      required this.stationId,
-      required this.feedingId,
-      this.foodId,
-      this.foodType = 'DRY',
-      this.quartersEaten = notChecked,
-      this.photoPath,
-      this.memberId,
-      this.notes = '',
-      int? timestamp})
-      : id = id ?? newId(),
-        timestamp = timestamp ?? nowMs();
+  StationFeeding({
+    String? id,
+    required this.stationId,
+    required this.feedingId,
+    this.foodId,
+    this.foodType = 'DRY',
+    this.quartersEaten = notChecked,
+    this.photoPath,
+    this.memberId,
+    this.notes = '',
+    int? timestamp,
+  }) : id = id ?? newId(),
+       timestamp = timestamp ?? nowMs();
   factory StationFeeding.fromDoc(String id, Json d) => StationFeeding(
-      id: id,
-      stationId: _s(d, 'stationId'),
-      feedingId: _s(d, 'feedingId', id),
-      foodId: _sn(d, 'foodId'),
-      foodType: _s(d, 'foodType', 'DRY'),
-      quartersEaten: _i(d, 'quartersEaten', notChecked),
-      photoPath: _sn(d, 'photoPath'),
-      memberId: _sn(d, 'memberId'),
-      notes: _s(d, 'notes'),
-      timestamp: _i(d, 'timestamp'));
+    id: id,
+    stationId: _s(d, 'stationId'),
+    feedingId: _s(d, 'feedingId', id),
+    foodId: _sn(d, 'foodId'),
+    foodType: _s(d, 'foodType', 'DRY'),
+    quartersEaten: _i(d, 'quartersEaten', notChecked),
+    photoPath: _sn(d, 'photoPath'),
+    memberId: _sn(d, 'memberId'),
+    notes: _s(d, 'notes'),
+    timestamp: _i(d, 'timestamp'),
+  );
   @override
   Json toMap() => {
-        'stationId': stationId,
-        'feedingId': feedingId,
-        'foodId': foodId,
-        'foodType': foodType,
-        'quartersEaten': quartersEaten,
-        'photoPath': photoPath,
-        'memberId': memberId,
-        'notes': notes,
-        'timestamp': timestamp,
-      };
+    'stationId': stationId,
+    'feedingId': feedingId,
+    'foodId': foodId,
+    'foodType': foodType,
+    'quartersEaten': quartersEaten,
+    'photoPath': photoPath,
+    'memberId': memberId,
+    'notes': notes,
+    'timestamp': timestamp,
+  };
   StationFeeding withQuarters(int q) => StationFeeding(
-      id: id,
-      stationId: stationId,
-      feedingId: feedingId,
-      foodId: foodId,
-      foodType: foodType,
-      quartersEaten: q,
-      photoPath: photoPath,
-      memberId: memberId,
-      notes: notes,
-      timestamp: timestamp);
+    id: id,
+    stationId: stationId,
+    feedingId: feedingId,
+    foodId: foodId,
+    foodType: foodType,
+    quartersEaten: q,
+    photoPath: photoPath,
+    memberId: memberId,
+    notes: notes,
+    timestamp: timestamp,
+  );
 }
 
 enum Visitor {
@@ -404,39 +438,40 @@ class StationVisit implements Record {
   final String? feedingId, petId, memberId;
   final bool liked;
   final int timestamp;
-  StationVisit(
-      {String? id,
-      required this.stationId,
-      this.feedingId,
-      this.visitor = 'PET',
-      this.petId,
-      this.liked = false,
-      this.memberId,
-      this.notes = '',
-      int? timestamp})
-      : id = id ?? newId(),
-        timestamp = timestamp ?? nowMs();
+  StationVisit({
+    String? id,
+    required this.stationId,
+    this.feedingId,
+    this.visitor = 'PET',
+    this.petId,
+    this.liked = false,
+    this.memberId,
+    this.notes = '',
+    int? timestamp,
+  }) : id = id ?? newId(),
+       timestamp = timestamp ?? nowMs();
   factory StationVisit.fromDoc(String id, Json d) => StationVisit(
-      id: id,
-      stationId: _s(d, 'stationId'),
-      feedingId: _sn(d, 'feedingId'),
-      visitor: _s(d, 'visitor', 'UNKNOWN'),
-      petId: _sn(d, 'petId'),
-      liked: _b(d, 'liked'),
-      memberId: _sn(d, 'memberId'),
-      notes: _s(d, 'notes'),
-      timestamp: _i(d, 'timestamp'));
+    id: id,
+    stationId: _s(d, 'stationId'),
+    feedingId: _sn(d, 'feedingId'),
+    visitor: _s(d, 'visitor', 'UNKNOWN'),
+    petId: _sn(d, 'petId'),
+    liked: _b(d, 'liked'),
+    memberId: _sn(d, 'memberId'),
+    notes: _s(d, 'notes'),
+    timestamp: _i(d, 'timestamp'),
+  );
   @override
   Json toMap() => {
-        'stationId': stationId,
-        'feedingId': feedingId,
-        'visitor': visitor,
-        'petId': petId,
-        'liked': liked,
-        'memberId': memberId,
-        'notes': notes,
-        'timestamp': timestamp,
-      };
+    'stationId': stationId,
+    'feedingId': feedingId,
+    'visitor': visitor,
+    'petId': petId,
+    'liked': liked,
+    'memberId': memberId,
+    'notes': notes,
+    'timestamp': timestamp,
+  };
 }
 
 enum MedMethod {
@@ -468,42 +503,43 @@ class MedDose implements Record {
   final String petId, name, dose, method, outcome, notes;
   final String? feedingId, memberId;
   final int timestamp;
-  MedDose(
-      {String? id,
-      required this.petId,
-      required this.name,
-      this.dose = '',
-      this.method = 'PILL',
-      this.outcome = 'GIVEN',
-      this.feedingId,
-      this.memberId,
-      this.notes = '',
-      int? timestamp})
-      : id = id ?? newId(),
-        timestamp = timestamp ?? nowMs();
+  MedDose({
+    String? id,
+    required this.petId,
+    required this.name,
+    this.dose = '',
+    this.method = 'PILL',
+    this.outcome = 'GIVEN',
+    this.feedingId,
+    this.memberId,
+    this.notes = '',
+    int? timestamp,
+  }) : id = id ?? newId(),
+       timestamp = timestamp ?? nowMs();
   factory MedDose.fromDoc(String id, Json d) => MedDose(
-      id: id,
-      petId: _s(d, 'petId'),
-      name: _s(d, 'name', '?'),
-      dose: _s(d, 'dose'),
-      method: _s(d, 'method', 'OTHER'),
-      outcome: _s(d, 'outcome', 'GIVEN'),
-      feedingId: _sn(d, 'feedingId'),
-      memberId: _sn(d, 'memberId'),
-      notes: _s(d, 'notes'),
-      timestamp: _i(d, 'timestamp'));
+    id: id,
+    petId: _s(d, 'petId'),
+    name: _s(d, 'name', '?'),
+    dose: _s(d, 'dose'),
+    method: _s(d, 'method', 'OTHER'),
+    outcome: _s(d, 'outcome', 'GIVEN'),
+    feedingId: _sn(d, 'feedingId'),
+    memberId: _sn(d, 'memberId'),
+    notes: _s(d, 'notes'),
+    timestamp: _i(d, 'timestamp'),
+  );
   @override
   Json toMap() => {
-        'petId': petId,
-        'name': name,
-        'dose': dose,
-        'method': method,
-        'outcome': outcome,
-        'feedingId': feedingId,
-        'memberId': memberId,
-        'notes': notes,
-        'timestamp': timestamp,
-      };
+    'petId': petId,
+    'name': name,
+    'dose': dose,
+    'method': method,
+    'outcome': outcome,
+    'feedingId': feedingId,
+    'memberId': memberId,
+    'notes': notes,
+    'timestamp': timestamp,
+  };
 
   /// "💊 Amoxicillin 50 mg · Pill · Refused".
   String get label {
@@ -525,16 +561,17 @@ class Walk implements Record {
   /// Distance in meters; 0 if not recorded.
   final int meters;
   Walk({String? id, required this.petId, this.minutes = 0, this.meters = 0, this.memberId, this.notes = '', int? timestamp})
-      : id = id ?? newId(),
-        timestamp = timestamp ?? nowMs();
+    : id = id ?? newId(),
+      timestamp = timestamp ?? nowMs();
   factory Walk.fromDoc(String id, Json d) => Walk(
-      id: id,
-      petId: _s(d, 'petId'),
-      minutes: _i(d, 'minutes'),
-      meters: _i(d, 'meters'),
-      memberId: _sn(d, 'memberId'),
-      notes: _s(d, 'notes'),
-      timestamp: _i(d, 'timestamp'));
+    id: id,
+    petId: _s(d, 'petId'),
+    minutes: _i(d, 'minutes'),
+    meters: _i(d, 'meters'),
+    memberId: _sn(d, 'memberId'),
+    notes: _s(d, 'notes'),
+    timestamp: _i(d, 'timestamp'),
+  );
   @override
   Json toMap() => {'petId': petId, 'minutes': minutes, 'meters': meters, 'memberId': memberId, 'notes': notes, 'timestamp': timestamp};
 }
@@ -543,9 +580,9 @@ const metersPerMile = 1609.344;
 
 /// "25 min · 1.2 mi".
 String walkSummary(int minutes, int meters) => [
-      if (minutes > 0) minutes >= 60 ? '${minutes ~/ 60} h${minutes % 60 > 0 ? ' ${minutes % 60} min' : ''}' : '$minutes min',
-      if (meters > 0) '${(meters / metersPerMile).toStringAsFixed(1)} mi',
-    ].join(' · ');
+  if (minutes > 0) minutes >= 60 ? '${minutes ~/ 60} h${minutes % 60 > 0 ? ' ${minutes % 60} min' : ''}' : '$minutes min',
+  if (meters > 0) '${(meters / metersPerMile).toStringAsFixed(1)} mi',
+].join(' · ');
 
 /// Firestore collection names, shared with the Android app.
 class Col {

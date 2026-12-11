@@ -14,8 +14,9 @@ const _sources = ['https://world.openpetfoodfacts.org', 'https://world.openfoodf
 
 // Words that, after the brand, usually start the flavor in a product name.
 final _flavorWords = RegExp(
-    r'\b(chicken|turkey|beef|salmon|tuna|fish|ocean|seafood|lamb|duck|rabbit|venison|liver|shrimp|crab|whitefish|trout|sardine|mackerel|pork|bison|cod|herring|giblets|poultry|mixed grill)\b',
-    caseSensitive: false);
+  r'\b(chicken|turkey|beef|salmon|tuna|fish|ocean|seafood|lamb|duck|rabbit|venison|liver|shrimp|crab|whitefish|trout|sardine|mackerel|pork|bison|cod|herring|giblets|poultry|mixed grill)\b',
+  caseSensitive: false,
+);
 
 /// Splits "Pate Salmon Dinner" into a name and a flavor when the database has none.
 (String, String) splitFlavor(String name) {
@@ -35,8 +36,10 @@ Future<FoodInfo?> lookUpBarcode(String code, {http.Client? client}) async {
     for (final base in _sources) {
       try {
         final res = await c
-            .get(Uri.parse('$base/api/v2/product/${Uri.encodeComponent(code)}.json?fields=product_name,brands,quantity,flavors'),
-                headers: {'User-Agent': 'PetTracker/1.0 (family pet tracker app)'})
+            .get(
+              Uri.parse('$base/api/v2/product/${Uri.encodeComponent(code)}.json?fields=product_name,brands,quantity,flavors'),
+              headers: {'User-Agent': 'PetTracker/1.0 (family pet tracker app)'},
+            )
             .timeout(const Duration(seconds: 8));
         if (res.statusCode != 200) continue;
         final body = jsonDecode(res.body) as Map<String, dynamic>;

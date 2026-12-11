@@ -10,9 +10,9 @@ const webClientId = '917378827850-ths6k92mg00fljen2ubu6sorm29641vh.apps.googleus
 
 class DefaultFirebaseOptions {
   static FirebaseOptions get currentPlatform => switch (defaultTargetPlatform) {
-        TargetPlatform.iOS => ios,
-        _ => android,
-      };
+    TargetPlatform.iOS => ios,
+    _ => android,
+  };
 
   static const android = FirebaseOptions(
     apiKey: 'AIzaSyAaJL-7SDKyDJB6cdr6LC8nJ5Qwro3Ls9w',

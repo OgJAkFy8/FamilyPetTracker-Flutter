@@ -2,14 +2,21 @@ import 'package:intl/intl.dart';
 
 import '../data/models.dart';
 
-String quartersLabel(int q) => switch (q) { -1 => '?', 0 => 'None', 1 => '¼', 2 => '½', 3 => '¾', _ => 'All' };
+String quartersLabel(int q) => switch (q) {
+  -1 => '?',
+  0 => 'None',
+  1 => '¼',
+  2 => '½',
+  3 => '¾',
+  _ => 'All',
+};
 
 String eatenLabel(int q) => switch (q) {
-      -1 => 'bowl not checked yet',
-      0 => "didn't eat",
-      4 => 'ate it all',
-      _ => 'ate ${quartersLabel(q)}',
-    };
+  -1 => 'bowl not checked yet',
+  0 => "didn't eat",
+  4 => 'ate it all',
+  _ => 'ate ${quartersLabel(q)}',
+};
 
 DateTime _d(int ms) => DateTime.fromMillisecondsSinceEpoch(ms);
 

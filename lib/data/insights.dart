@@ -67,9 +67,16 @@ List<FoodScore> foodScores(String petId, List<Meal> meals, List<PetStationMeal> 
   }
   return [
     for (final id in served.keys)
-      FoodScore(id, byId[id]!.flavor.isEmpty ? byId[id]!.name : '${byId[id]!.name} · ${byId[id]!.flavor}', byId[id]!.brand, served[id]!, liked[id] ?? 0, qCount[id] == null ? null : qSum[id]! / qCount[id]!),
+      FoodScore(
+        id,
+        byId[id]!.flavor.isEmpty ? byId[id]!.name : '${byId[id]!.name} · ${byId[id]!.flavor}',
+        byId[id]!.brand,
+        served[id]!,
+        liked[id] ?? 0,
+        qCount[id] == null ? null : qSum[id]! / qCount[id]!,
+      ),
   ]..sort((a, b) {
-      final c = b.score.compareTo(a.score);
-      return c != 0 ? c : b.timesServed.compareTo(a.timesServed);
-    });
+    final c = b.score.compareTo(a.score);
+    return c != 0 ? c : b.timesServed.compareTo(a.timesServed);
+  });
 }

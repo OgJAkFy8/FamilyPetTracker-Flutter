@@ -51,23 +51,32 @@ class EmptyState extends StatelessWidget {
   final String emoji, title, body;
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(emoji, style: const TextStyle(fontSize: 48)),
-          const SizedBox(height: 8),
-          Text(title, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 4),
-          Text(body, textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
-        ]),
-      );
+    padding: const EdgeInsets.all(24),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(emoji, style: const TextStyle(fontSize: 48)),
+        const SizedBox(height: 8),
+        Text(title, style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 4),
+        Text(
+          body,
+          textAlign: TextAlign.center,
+          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+        ),
+      ],
+    ),
+  );
 }
 
 class SectionLabel extends StatelessWidget {
   const SectionLabel(this.text, {super.key});
   final String text;
   @override
-  Widget build(BuildContext context) => Text(text.toUpperCase(),
-      style: Theme.of(context).textTheme.labelMedium?.copyWith(color: Theme.of(context).colorScheme.primary, letterSpacing: 1.1));
+  Widget build(BuildContext context) => Text(
+    text.toUpperCase(),
+    style: Theme.of(context).textTheme.labelMedium?.copyWith(color: Theme.of(context).colorScheme.primary, letterSpacing: 1.1),
+  );
 }
 
 class Labeled extends StatelessWidget {
@@ -75,11 +84,14 @@ class Labeled extends StatelessWidget {
   final String label;
   final Widget child;
   @override
-  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(label, style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: 6),
-        child,
-      ]);
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(label, style: Theme.of(context).textTheme.titleSmall),
+      const SizedBox(height: 6),
+      child,
+    ],
+  );
 }
 
 /// "Now", or a date and time picked for something that happened earlier.
@@ -91,7 +103,11 @@ class DateTimeField extends StatelessWidget {
   Future<void> _pick(BuildContext context) async {
     final start = value == null ? DateTime.now() : DateTime.fromMillisecondsSinceEpoch(value!);
     final date = await showDatePicker(
-        context: context, initialDate: start, firstDate: DateTime(2020), lastDate: DateTime.now().add(const Duration(days: 1)));
+      context: context,
+      initialDate: start,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now().add(const Duration(days: 1)),
+    );
     if (date == null || !context.mounted) return;
     final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(start));
     if (time == null) return;
@@ -99,14 +115,18 @@ class DateTimeField extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-        OutlinedButton.icon(
-          onPressed: () => _pick(context),
-          icon: const Icon(Icons.schedule),
-          label: Text(value == null ? 'Now' : formatDateTime(value!)),
-        ),
-        if (value != null) TextButton(onPressed: () => onChanged(null), child: const Text('Use now')),
-      ]);
+  Widget build(BuildContext context) => Wrap(
+    spacing: 8,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      OutlinedButton.icon(
+        onPressed: () => _pick(context),
+        icon: const Icon(Icons.schedule),
+        label: Text(value == null ? 'Now' : formatDateTime(value!)),
+      ),
+      if (value != null) TextButton(onPressed: () => onChanged(null), child: const Text('Use now')),
+    ],
+  );
 }
 
 /// Pick one family member, or nobody.
@@ -118,9 +138,14 @@ class MemberPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (members.isEmpty) return const Text('Add family members in Settings to record who did it.');
-    return Wrap(spacing: 8, runSpacing: 4, children: [
-      for (final m in members) ChoiceChip(label: Text(m.name), selected: m.id == selected, onSelected: (_) => onChanged(m.id == selected ? null : m.id)),
-    ]);
+    return Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      children: [
+        for (final m in members)
+          ChoiceChip(label: Text(m.name), selected: m.id == selected, onSelected: (_) => onChanged(m.id == selected ? null : m.id)),
+      ],
+    );
   }
 }
 
@@ -133,14 +158,18 @@ class MultiMemberPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (members.isEmpty) return const Text('Add family members in Settings to give someone the job.');
-    return Wrap(spacing: 8, runSpacing: 4, children: [
-      for (final m in members)
-        FilterChip(
-          label: Text(m.name),
-          selected: selected.contains(m.id),
-          onSelected: (on) => onChanged(on ? [...selected, m.id] : selected.where((id) => id != m.id).toList()),
-        ),
-    ]);
+    return Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      children: [
+        for (final m in members)
+          FilterChip(
+            label: Text(m.name),
+            selected: selected.contains(m.id),
+            onSelected: (on) => onChanged(on ? [...selected, m.id] : selected.where((id) => id != m.id).toList()),
+          ),
+      ],
+    );
   }
 }
 
@@ -162,21 +191,26 @@ class PhotoField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final photo = localPhoto(path);
-    return Row(children: [
-      if (photo != null) ...[
-        ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.file(photo, width: 72, height: 72, fit: BoxFit.cover)),
-        const SizedBox(width: 12),
+    return Row(
+      children: [
+        if (photo != null) ...[
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: Image.file(photo, width: 72, height: 72, fit: BoxFit.cover),
+          ),
+          const SizedBox(width: 12),
+        ],
+        OutlinedButton.icon(
+          onPressed: () async {
+            final p = await takePhoto();
+            if (p != null) onChanged(p);
+          },
+          icon: const Icon(Icons.photo_camera),
+          label: Text(photo == null ? 'Take photo' : 'Retake'),
+        ),
+        if (photo != null) IconButton(onPressed: () => onChanged(null), icon: const Icon(Icons.close), tooltip: 'Remove photo'),
       ],
-      OutlinedButton.icon(
-        onPressed: () async {
-          final p = await takePhoto();
-          if (p != null) onChanged(p);
-        },
-        icon: const Icon(Icons.photo_camera),
-        label: Text(photo == null ? 'Take photo' : 'Retake'),
-      ),
-      if (photo != null) IconButton(onPressed: () => onChanged(null), icon: const Icon(Icons.close), tooltip: 'Remove photo'),
-    ]);
+    );
   }
 }
 
@@ -186,17 +220,22 @@ class CountStepper extends StatelessWidget {
   final int value;
   final ValueChanged<int> onChanged;
   @override
-  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
-        IconButton(onPressed: value > 0 ? () => onChanged(value - 1) : null, icon: const Icon(Icons.remove_circle_outline)),
-        SizedBox(width: 24, child: Text('$value', textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium)),
-        IconButton(onPressed: () => onChanged(value + 1), icon: const Icon(Icons.add_circle_outline)),
-      ]);
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      IconButton(onPressed: value > 0 ? () => onChanged(value - 1) : null, icon: const Icon(Icons.remove_circle_outline)),
+      SizedBox(
+        width: 24,
+        child: Text('$value', textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
+      ),
+      IconButton(onPressed: () => onChanged(value + 1), icon: const Icon(Icons.add_circle_outline)),
+    ],
+  );
 }
 
 /// Quarter chips plus a thumbs-up.
 class AmountAndLike extends StatelessWidget {
-  const AmountAndLike(
-      {super.key, required this.quarters, required this.liked, required this.onQuarters, this.onLiked, this.allowNotYet = false});
+  const AmountAndLike({super.key, required this.quarters, required this.liked, required this.onQuarters, this.onLiked, this.allowNotYet = false});
   final int quarters;
   final bool liked;
   final ValueChanged<int> onQuarters;
@@ -205,31 +244,44 @@ class AmountAndLike extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final options = [if (allowNotYet) notChecked, 0, 1, 2, 3, 4];
-    return Row(children: [
-      Expanded(
-        child: Wrap(spacing: 6, runSpacing: 4, children: [
-          for (final q in options)
-            ChoiceChip(
-              label: Text(q == notChecked ? 'Not yet' : quartersLabel(q)),
-              selected: quarters == q,
-              onSelected: (_) => onQuarters(q),
-            ),
-        ]),
-      ),
-      if (onLiked != null)
-        IconButton(
-          onPressed: () => onLiked!(!liked),
-          tooltip: 'Liked it',
-          icon: Icon(liked ? Icons.thumb_up : Icons.thumb_up_outlined,
-              color: liked ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.onSurfaceVariant),
+    return Row(
+      children: [
+        Expanded(
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              for (final q in options)
+                ChoiceChip(label: Text(q == notChecked ? 'Not yet' : quartersLabel(q)), selected: quarters == q, onSelected: (_) => onQuarters(q)),
+            ],
+          ),
         ),
-    ]);
+        if (onLiked != null)
+          IconButton(
+            onPressed: () => onLiked!(!liked),
+            tooltip: 'Liked it',
+            icon: Icon(
+              liked ? Icons.thumb_up : Icons.thumb_up_outlined,
+              color: liked ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+      ],
+    );
   }
 }
 
 class CollapsibleCard extends StatelessWidget {
-  const CollapsibleCard(
-      {super.key, required this.title, this.subtitle, required this.expanded, required this.onToggle, this.leading, required this.children});
+  const CollapsibleCard({
+    super.key,
+    required this.title,
+    this.subtitle,
+    required this.expanded,
+    required this.onToggle,
+    this.leading,
+    required this.children,
+    this.muted = false,
+  });
+  final bool muted;
   final String title;
   final String? subtitle;
   final bool expanded;
@@ -238,24 +290,29 @@ class CollapsibleCard extends StatelessWidget {
   final List<Widget> children;
   @override
   Widget build(BuildContext context) => Card(
-        color: Theme.of(context).colorScheme.surfaceContainerLow,
-        child: Column(children: [
-          ListTile(
-            leading: leading,
-            title: Text(title),
-            subtitle: subtitle == null ? null : Text(subtitle!),
-            trailing: Icon(expanded ? Icons.expand_less : Icons.expand_more),
-            onTap: onToggle,
-          ),
-          if (expanded)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                for (final c in children) Padding(padding: const EdgeInsets.only(bottom: 12), child: c),
-              ]),
+    color: muted ? Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.6) : Theme.of(context).colorScheme.surfaceContainerLow,
+    elevation: muted ? 0 : null,
+    child: Column(
+      children: [
+        ListTile(
+          leading: leading,
+          textColor: muted ? Theme.of(context).colorScheme.onSurfaceVariant : null,
+          title: Text(title),
+          subtitle: subtitle == null ? null : Text(subtitle!),
+          trailing: Icon(expanded ? Icons.expand_less : Icons.expand_more),
+          onTap: onToggle,
+        ),
+        if (expanded)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [for (final c in children) Padding(padding: const EdgeInsets.only(bottom: 12), child: c)],
             ),
-        ]),
-      );
+          ),
+      ],
+    ),
+  );
 }
 
 Future<bool> confirmDelete(BuildContext context, String what) async {
@@ -285,14 +342,9 @@ class _ScannerPage extends StatefulWidget {
 }
 
 class _ScannerPageState extends State<_ScannerPage> {
-  final _controller = MobileScannerController(formats: const [
-    BarcodeFormat.ean13,
-    BarcodeFormat.ean8,
-    BarcodeFormat.upcA,
-    BarcodeFormat.upcE,
-    BarcodeFormat.code128,
-    BarcodeFormat.qrCode,
-  ]);
+  final _controller = MobileScannerController(
+    formats: const [BarcodeFormat.ean13, BarcodeFormat.ean8, BarcodeFormat.upcA, BarcodeFormat.upcE, BarcodeFormat.code128, BarcodeFormat.qrCode],
+  );
   bool _done = false;
 
   @override
@@ -303,15 +355,15 @@ class _ScannerPageState extends State<_ScannerPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Scan the food barcode')),
-        body: MobileScanner(
-          controller: _controller,
-          onDetect: (capture) {
-            final code = capture.barcodes.map((b) => b.rawValue).whereType<String>().firstOrNull;
-            if (code == null || _done) return;
-            _done = true;
-            Navigator.of(context).pop(code);
-          },
-        ),
-      );
+    appBar: AppBar(title: const Text('Scan the food barcode')),
+    body: MobileScanner(
+      controller: _controller,
+      onDetect: (capture) {
+        final code = capture.barcodes.map((b) => b.rawValue).whereType<String>().firstOrNull;
+        if (code == null || _done) return;
+        _done = true;
+        Navigator.of(context).pop(code);
+      },
+    ),
+  );
 }

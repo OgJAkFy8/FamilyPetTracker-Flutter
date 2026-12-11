@@ -9,19 +9,18 @@ import '../data/models.dart';
 import '../data/reminder_logic.dart';
 import '../state.dart';
 import '../util/format.dart';
-import 'feed.dart';
-import 'health.dart';
+import 'quick.dart';
 import 'pet_edit.dart';
 import 'reminder_edit.dart';
-import 'walk.dart';
 import 'widgets.dart';
 
 class _Entry {
   final int time;
   final String title, detail, notes;
   final String? photo, who;
-  final VoidCallback onDelete;
-  _Entry(this.time, this.title, {this.detail = '', this.notes = '', this.photo, this.who, required this.onDelete});
+  final String col;
+  final Record record;
+  _Entry(this.time, this.title, this.col, this.record, {this.detail = '', this.notes = '', this.photo, this.who});
 }
 
 class PetDetailScreen extends ConsumerStatefulWidget {
@@ -39,7 +38,6 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
     final petId = widget.petId;
     final pet = ref.list(petsProvider).where((p) => p.id == petId).firstOrNull;
     if (pet == null) return Scaffold(appBar: AppBar(), body: const SizedBox());
-    final store = ref.read(storeProvider);
     final foods = ref.list(foodsProvider);
     final foodById = {for (final f in foods) f.id: f};
     final names = {for (final m in ref.list(membersProvider)) m.id: m.name};
@@ -64,119 +62,140 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
       for (final m in meals)
         _Entry(
           m.timestamp,
-          '🍽️ ${[foodById[m.foodId]?.brand, foodById[m.foodId]?.description].where((s) => s != null && s.isNotEmpty).join(' · ').ifEmpty('Meal')}${m.liked ? '  👍' : ''}',
-          detail: eatenLabel(m.quartersEaten).capitalized,
+          '${m.topOff ? '➕ Topped off' : '🍽️'} ${[foodById[m.foodId]?.brand, foodById[m.foodId]?.description].where((s) => s != null && s.isNotEmpty).join(' · ').ifEmpty(FoodType.from(m.foodType).label)}${m.liked ? '  👍' : ''}',
+          Col.meals,
+          m,
+          detail: [
+            if (m.portion < 4) '${quartersLabel(m.portion)} serving',
+            if (m.quartersEaten >= 0) eatenLabel(m.quartersEaten).capitalized,
+          ].join(' · '),
           photo: m.photoPath,
           notes: m.notes,
           who: names[m.memberId],
-          onDelete: () => store.deleteMeal(m),
         ),
       for (final h in health)
         _Entry(
           h.timestamp,
           '${HealthType.from(h.type).emoji} ${HealthType.from(h.type).label}${h.count > 1 ? ' ×${h.count}' : ''}',
+          Col.health,
+          h,
           photo: h.photoPath,
           notes: h.notes,
           who: names[h.memberId],
-          onDelete: () => store.deleteHealth(h),
         ),
-      for (final d in meds) _Entry(d.timestamp, d.label, notes: d.notes, who: names[d.memberId], onDelete: () => store.deleteMed(d)),
+      for (final d in meds) _Entry(d.timestamp, d.label, Col.meds, d, notes: d.notes, who: names[d.memberId]),
       for (final sm in stationMeals)
         _Entry(
           sm.visit.timestamp,
           '🥣 Ate at ${sm.stationName}${sm.visit.liked ? '  👍' : ''}',
+          Col.stationVisits,
+          sm.visit,
           detail: [
             sm.servings.map((f) => foodById[f.foodId]?.name).whereType<String>().toSet().join(' + '),
             if (sm.petsSharing > 1) 'shared with ${plural(sm.petsSharing - 1, 'other')}',
           ].where((s) => s.isNotEmpty).join(' · '),
-          onDelete: () => store.deleteStationVisit(sm.visit),
         ),
       for (final w in walks)
-        _Entry(w.timestamp, '🦮 Walk · ${walkSummary(w.minutes, w.meters)}', notes: w.notes, who: names[w.memberId], onDelete: () => store.deleteWalk(w)),
-      for (final p in presence)
-        _Entry(p.timestamp, p.arrived ? '🏠 Arrived' : '🌳 Left', notes: p.notes, who: names[p.memberId], onDelete: () => store.deletePresence(p)),
+        _Entry(w.timestamp, '🦮 Walk · ${walkSummary(w.minutes, w.meters)}', Col.walks, w, notes: w.notes, who: names[w.memberId]),
+      for (final p in presence) _Entry(p.timestamp, p.arrived ? '🏠 Arrived' : '🌳 Left', Col.presence, p, notes: p.notes, who: names[p.memberId]),
     ]..sort((a, b) => b.time.compareTo(a.time));
 
     void open(Widget page) => Navigator.push(context, MaterialPageRoute(builder: (_) => page));
 
     return Scaffold(
-      appBar: AppBar(title: Text(pet.name), actions: [
-        IconButton(onPressed: () => open(PetEditScreen(petId: petId)), icon: const Icon(Icons.edit), tooltip: 'Edit pet'),
-      ]),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        Row(children: [
-          PetAvatar(pet, size: 72),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(pet.name, style: Theme.of(context).textTheme.headlineSmall),
-              Text(pet.species + (pet.outdoor ? ' · comes and goes' : ''), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
-              if (pet.outdoor) Text(presenceLine(presence.firstOrNull, now)),
-            ]),
+      appBar: AppBar(
+        title: Text(pet.name),
+        actions: [
+          IconButton(
+            onPressed: () => open(PetEditScreen(petId: petId)),
+            icon: const Icon(Icons.edit),
+            tooltip: 'Edit pet',
           ),
-        ]),
-        const SizedBox(height: 16),
-        Row(children: [
-          Expanded(child: FilledButton.icon(onPressed: () => open(FeedScreen(petId: petId)), icon: const Icon(Icons.restaurant), label: const Text('Feed'))),
-          const SizedBox(width: 8),
-          Expanded(
-              child: FilledButton.icon(
-                  onPressed: () => open(HealthScreen(petId: petId)), icon: const Icon(Icons.medical_services), label: const Text('Health & meds'))),
-        ]),
-        if (pet.walks) ...[
-          const SizedBox(height: 8),
-          FilledButton.tonalIcon(onPressed: () => open(WalkScreen(petId: petId)), icon: const Icon(Icons.directions_walk), label: const Text('Walk')),
         ],
-        if (pet.outdoor) ...[
-          const SizedBox(height: 8),
-          Row(children: [
-            Expanded(child: FilledButton.tonalIcon(onPressed: () => _presence(pet, true), icon: const Icon(Icons.login), label: const Text('Arrived'))),
-            const SizedBox(width: 8),
-            Expanded(child: FilledButton.tonalIcon(onPressed: () => _presence(pet, false), icon: const Icon(Icons.logout), label: const Text('Left'))),
-          ]),
-        ],
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: () => open(ReminderEditScreen(initialPetId: petId)),
-          icon: const Icon(Icons.notification_add),
-          label: const Text('Add med or appointment reminder'),
-        ),
-        const SizedBox(height: 12),
-        _todayCard(context, meals.where((m) => m.timestamp >= startOfToday).toList(), health.where((h) => h.timestamp >= startOfToday).toList(),
-            meds.where((d) => d.timestamp >= startOfToday).toList(), names, now,
-            walks: pet.walks ? walks.where((w) => w.timestamp >= startOfToday).toList() : null),
-        if (upcoming.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          const SectionLabel('Coming up'),
-          for (final (r, at) in upcoming)
-            Card(
-              child: ListTile(
-                leading: Text(ReminderKind.from(r.kind).emoji, style: const TextStyle(fontSize: 24)),
-                title: Text(r.title),
-                subtitle: Text(formatDateTime(at)),
-                onTap: () => open(ReminderEditScreen(reminderId: r.id)),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Row(
+            children: [
+              PetAvatar(pet, size: 72),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(pet.name, style: Theme.of(context).textTheme.headlineSmall),
+                    Text(
+                      pet.species + (pet.outdoor ? ' · comes and goes' : ''),
+                      style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    ),
+                    if (pet.outdoor) Text(presenceLine(presence.firstOrNull, now)),
+                  ],
+                ),
               ),
-            ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          QuickActions(pet: pet, onArrived: (t) => _askStation(pet, t)),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => open(ReminderEditScreen(initialPetId: petId)),
+            icon: const Icon(Icons.notification_add),
+            label: const Text('Add med or appointment reminder'),
+          ),
+          const SizedBox(height: 12),
+          _todayCard(
+            context,
+            meals.where((m) => m.timestamp >= startOfToday).toList(),
+            health.where((h) => h.timestamp >= startOfToday).toList(),
+            meds.where((d) => d.timestamp >= startOfToday).toList(),
+            names,
+            now,
+            walks: pet.walks ? walks.where((w) => w.timestamp >= startOfToday).toList() : null,
+          ),
+          if (upcoming.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            const SectionLabel('Coming up'),
+            for (final (r, at) in upcoming)
+              Card(
+                child: ListTile(
+                  leading: Text(ReminderKind.from(r.kind).emoji, style: const TextStyle(fontSize: 24)),
+                  title: Text(r.title),
+                  subtitle: Text(formatDateTime(at)),
+                  onTap: () => open(ReminderEditScreen(reminderId: r.id)),
+                ),
+              ),
+          ],
+          const SizedBox(height: 12),
+          SegmentedButton<int>(
+            segments: const [
+              ButtonSegment(value: 0, label: Text('History')),
+              ButtonSegment(value: 1, label: Text('Favorite foods')),
+            ],
+            selected: {tab},
+            onSelectionChanged: (s) => setState(() => tab = s.first),
+          ),
+          const SizedBox(height: 12),
+          if (tab == 0) ...[
+            if (timeline.isEmpty) const EmptyState('📋', 'Nothing logged yet', 'Meals and health notes will show up here.'),
+            for (final e in timeline) _entryCard(context, e),
+          ] else
+            ..._favorites(context, foodScores(petId, meals, stationMeals, foods)),
+          const SizedBox(height: 24),
         ],
-        const SizedBox(height: 12),
-        SegmentedButton<int>(
-          segments: const [ButtonSegment(value: 0, label: Text('History')), ButtonSegment(value: 1, label: Text('Favorite foods'))],
-          selected: {tab},
-          onSelectionChanged: (s) => setState(() => tab = s.first),
-        ),
-        const SizedBox(height: 12),
-        if (tab == 0) ...[
-          if (timeline.isEmpty) const EmptyState('📋', 'Nothing logged yet', 'Meals and health notes will show up here.'),
-          for (final e in timeline) _entryCard(context, e),
-        ] else
-          ..._favorites(context, foodScores(petId, meals, stationMeals, foods)),
-        const SizedBox(height: 24),
-      ]),
+      ),
     );
   }
 
-  Widget _todayCard(BuildContext context, List<Meal> meals, List<HealthEvent> health, List<MedDose> meds, Map<String, String> names, int now,
-      {List<Walk>? walks}) {
+  Widget _todayCard(
+    BuildContext context,
+    List<Meal> meals,
+    List<HealthEvent> health,
+    List<MedDose> meds,
+    Map<String, String> names,
+    int now, {
+    List<Walk>? walks,
+  }) {
     final feedings = meals.map((m) => m.feedingId ?? '${m.timestamp}').toSet().length;
     final last = meals.isEmpty ? null : meals.reduce((a, b) => a.timestamp > b.timestamp ? a : b);
     final counts = <HealthType, int>{};
@@ -189,19 +208,27 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
       color: Theme.of(context).colorScheme.secondaryContainer,
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 6, children: [
-          const SectionLabel('Today'),
-          Text(last == null
-              ? '🍽️ Not fed yet today'
-              : '🍽️ Fed ${plural(feedings, 'time')} · last ${relativeTime(last.timestamp, now)}${names[last.memberId] != null ? ' by ${names[last.memberId]}' : ''}'),
-          if (walks != null)
-            Text(walks.isEmpty
-                ? '🦮 No walks yet today'
-                : '🦮 Walked ${plural(walks.length, 'time')} · ${walkSummary(walks.fold(0, (a, w) => a + w.minutes), walks.fold(0, (a, w) => a + w.meters))}'),
-          Text(sorted.isEmpty ? 'No health notes today' : sorted.map((e) => '${e.key.emoji} ${e.key.label} ×${e.value}').join('   ')),
-          for (final d in meds..sort((a, b) => a.timestamp.compareTo(b.timestamp)))
-            Text('${d.label} · ${formatTime(d.timestamp)}${names[d.memberId] != null ? ' by ${names[d.memberId]}' : ''}'),
-        ]),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 6,
+          children: [
+            const SectionLabel('Today'),
+            Text(
+              last == null
+                  ? '🍽️ Not fed yet today'
+                  : '🍽️ Fed ${plural(feedings, 'time')} · last ${relativeTime(last.timestamp, now)}${names[last.memberId] != null ? ' by ${names[last.memberId]}' : ''}',
+            ),
+            if (walks != null)
+              Text(
+                walks.isEmpty
+                    ? '🦮 No walks yet today'
+                    : '🦮 Walked ${plural(walks.length, 'time')} · ${walkSummary(walks.fold(0, (a, w) => a + w.minutes), walks.fold(0, (a, w) => a + w.meters))}',
+              ),
+            Text(sorted.isEmpty ? 'No health notes today' : sorted.map((e) => '${e.key.emoji} ${e.key.label} ×${e.value}').join('   ')),
+            for (final d in meds..sort((a, b) => a.timestamp.compareTo(b.timestamp)))
+              Text('${d.label} · ${formatTime(d.timestamp)}${names[d.memberId] != null ? ' by ${names[d.memberId]}' : ''}'),
+          ],
+        ),
       ),
     );
   }
@@ -211,38 +238,49 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
     final subtitle = [e.detail, formatDateTime(e.time) + (e.who != null ? ' · by ${e.who}' : '')].where((s) => s.isNotEmpty).join(' · ');
     return Card(
       color: Theme.of(context).colorScheme.surfaceContainerLow,
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (photo != null) ...[
-            GestureDetector(
-              onTap: () => showDialog(context: context, builder: (_) => Dialog(child: Image.file(photo))),
-              child: ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.file(photo, width: 64, height: 64, fit: BoxFit.cover)),
-            ),
-            const SizedBox(width: 12),
-          ],
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(e.title, style: Theme.of(context).textTheme.titleSmall),
-              Text(subtitle, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
-              if (e.notes.isNotEmpty) Text(e.notes),
-            ]),
+      child: InkWell(
+        onTap: () => editEntry(context, ref, e.col, e.record),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (photo != null) ...[
+                GestureDetector(
+                  onTap: () => showDialog(
+                    context: context,
+                    builder: (_) => Dialog(child: Image.file(photo)),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.file(photo, width: 64, height: 64, fit: BoxFit.cover),
+                  ),
+                ),
+                const SizedBox(width: 12),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(e.title, style: Theme.of(context).textTheme.titleSmall),
+                    Text(subtitle, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                    if (e.notes.isNotEmpty) Text(e.notes),
+                  ],
+                ),
+              ),
+              const Icon(Icons.edit_outlined, size: 18),
+            ],
           ),
-          IconButton(
-            onPressed: () async {
-              if (await confirmDelete(context, 'this entry')) e.onDelete();
-            },
-            icon: const Icon(Icons.delete_outline),
-            tooltip: 'Delete',
-          ),
-        ]),
+        ),
       ),
     );
   }
 
   List<Widget> _favorites(BuildContext context, List<FoodScore> ranked) {
     if (ranked.isEmpty) {
-      return const [EmptyState('⭐', 'No favorites yet', 'Log meals with a food name (scanning the barcode is easiest) and tap 👍 when they like it.')];
+      return const [
+        EmptyState('⭐', 'No favorites yet', 'Log meals with a food name (scanning the barcode is easiest) and tap 👍 when they like it.'),
+      ];
     }
     final plan = ranked.where((f) => f.timesServed >= 2 && f.score >= 0.6).take(3).toList();
     final avoid = ranked.where((f) => f.timesServed >= 2 && f.score < 0.3).toList();
@@ -251,17 +289,25 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
         color: Theme.of(context).colorScheme.secondaryContainer,
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 6, children: [
-            const SectionLabel('Suggested eating plan'),
-            if (plan.isEmpty)
-              const Text('Keep logging. After a food has been served at least twice, the best ones show up here.')
-            else ...[
-              const Text('Rotate between these foods, which get the most thumbs-ups and get eaten the most:'),
-              for (var i = 0; i < plan.length; i++)
-                Text('${i + 1}. ${plan[i].name}${plan[i].brand.isNotEmpty ? ' (${plan[i].brand})' : ''}', style: const TextStyle(fontWeight: FontWeight.w600)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 6,
+            children: [
+              const SectionLabel('Suggested eating plan'),
+              if (plan.isEmpty)
+                const Text('Keep logging. After a food has been served at least twice, the best ones show up here.')
+              else ...[
+                const Text('Rotate between these foods, which get the most thumbs-ups and get eaten the most:'),
+                for (var i = 0; i < plan.length; i++)
+                  Text(
+                    '${i + 1}. ${plan[i].name}${plan[i].brand.isNotEmpty ? ' (${plan[i].brand})' : ''}',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+              ],
+              if (avoid.isNotEmpty)
+                Text('Usually left uneaten: ${avoid.map((f) => f.name).join(', ')}', style: Theme.of(context).textTheme.bodySmall),
             ],
-            if (avoid.isNotEmpty) Text('Usually left uneaten: ${avoid.map((f) => f.name).join(', ')}', style: Theme.of(context).textTheme.bodySmall),
-          ]),
+          ),
         ),
       ),
       const SizedBox(height: 12),
@@ -270,48 +316,27 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
         Card(
           child: Padding(
             padding: const EdgeInsets.all(12),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [
-              Text(f.name + (f.brand.isNotEmpty ? ' · ${f.brand}' : ''), style: Theme.of(context).textTheme.titleSmall),
-              LinearProgressIndicator(value: f.score),
-              Text(
-                '👍 ${f.timesLiked} of ${f.timesServed} meals (${(f.likedRatio * 100).round()}%) · '
-                '${f.avgQuarters != null ? 'usually eats ${quartersLabel(f.avgQuarters!.round())}' : 'bowl not checked yet'}',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ]),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 4,
+              children: [
+                Text(f.name + (f.brand.isNotEmpty ? ' · ${f.brand}' : ''), style: Theme.of(context).textTheme.titleSmall),
+                LinearProgressIndicator(value: f.score),
+                Text(
+                  '👍 ${f.timesLiked} of ${f.timesServed} meals (${(f.likedRatio * 100).round()}%) · '
+                  '${f.avgQuarters != null ? 'usually eats ${quartersLabel(f.avgQuarters!.round())}' : 'bowl not checked yet'}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
           ),
         ),
     ];
   }
 
-  Future<void> _presence(Pet pet, bool arrived) async {
-    int? when;
-    final notes = TextEditingController();
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (c) => StatefulBuilder(
-        builder: (c, setLocal) => AlertDialog(
-          title: Text(arrived ? '${pet.name} arrived' : '${pet.name} left'),
-          content: Column(mainAxisSize: MainAxisSize.min, spacing: 12, children: [
-            DateTimeField(value: when, onChanged: (v) => setLocal(() => when = v)),
-            TextField(controller: notes, decoration: const InputDecoration(labelText: 'Notes (optional)')),
-          ]),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Save')),
-          ],
-        ),
-      ),
-    );
-    final text = notes.text.trim();
-    notes.dispose();
-    if (saved != true || !mounted) return;
-    final time = when ?? nowMs();
+  Future<void> _askStation(Pet pet, int time) async {
     final me = ref.read(currentMemberIdProvider);
     final store = ref.read(storeProvider);
-    store.logPresence(PresenceEvent(petId: pet.id, arrived: arrived, notes: text, memberId: me, timestamp: time));
-    if (!arrived) return;
-
     // If a station this pet uses has food down, ask whether they ate there.
     final fills = ref.read(stationFeedingsProvider).value ?? const [];
     final station = (ref.read(stationsProvider).value ?? const <Station>[]).where((s) {

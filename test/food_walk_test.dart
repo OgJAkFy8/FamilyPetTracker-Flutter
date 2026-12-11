@@ -61,4 +61,15 @@ void main() {
     final w = Walk(petId: 'p', minutes: 30, meters: 2000);
     expect(Walk.fromDoc(w.id, w.toMap()).meters, 2000);
   });
+
+  test('meals keep portion and top off; old meals default to a whole, fresh serving', () {
+    final m = Meal(petId: 'p', foodType: 'WET', portion: 2);
+    expect(Meal.fromDoc(m.id, m.toMap()).portion, 2);
+    final t = Meal(petId: 'p', topOff: true);
+    expect(Meal.fromDoc(t.id, t.toMap()).topOff, isTrue);
+    final old = Meal.fromDoc('x', {'petId': 'p', 'foodType': 'DRY'});
+    expect(old.portion, 4);
+    expect(old.topOff, isFalse);
+    expect(old.withResult(3, true).portion, 4);
+  });
 }

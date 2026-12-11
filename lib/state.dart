@@ -30,11 +30,8 @@ class _PrefNotifier<T> extends Notifier<T> {
   }
 }
 
-NotifierProvider<_PrefNotifier<String?>, String?> _stringPref(String key) => NotifierProvider(() => _PrefNotifier<String?>(
-      key,
-      (p, k) => p.getString(k),
-      (p, k, v) => v == null ? p.remove(k) : p.setString(k, v),
-    ));
+NotifierProvider<_PrefNotifier<String?>, String?> _stringPref(String key) =>
+    NotifierProvider(() => _PrefNotifier<String?>(key, (p, k) => p.getString(k), (p, k, v) => v == null ? p.remove(k) : p.setString(k, v)));
 
 /// The household this phone shows.
 final householdIdProvider = _stringPref('householdId');
@@ -43,11 +40,12 @@ final householdIdProvider = _stringPref('householdId');
 final currentMemberIdProvider = _stringPref('currentMemberId');
 
 /// A pet's tile changes color if it ate within this many hours.
-final fedWindowHoursProvider = NotifierProvider(() => _PrefNotifier<int>(
-      'fedWindowHours',
-      (p, k) => p.getInt(k) ?? 3,
-      (p, k, v) => p.setInt(k, v),
-    ));
+final fedWindowHoursProvider = NotifierProvider(() => _PrefNotifier<int>('fedWindowHours', (p, k) => p.getInt(k) ?? 3, (p, k, v) => p.setInt(k, v)));
+
+/// Basic shows one-tap buttons; Advanced adds foods, portions and how much was eaten.
+final advancedModeProvider = NotifierProvider(
+  () => _PrefNotifier<bool>('advancedMode', (p, k) => p.getBool(k) ?? false, (p, k, v) => p.setBool(k, v)),
+);
 
 final householdProvider = StreamProvider<Household?>((ref) {
   final hid = ref.watch(householdIdProvider);
@@ -56,11 +54,11 @@ final householdProvider = StreamProvider<Household?>((ref) {
 });
 
 StreamProvider<List<T>> _collection<T>(String col, FromDoc<T> from) => StreamProvider<List<T>>((ref) {
-      final hid = ref.watch(householdIdProvider);
-      final user = ref.watch(authProvider).value;
-      if (hid == null || user == null) return Stream.value(<T>[]);
-      return ref.watch(repoProvider).watch(hid, col, from);
-    });
+  final hid = ref.watch(householdIdProvider);
+  final user = ref.watch(authProvider).value;
+  if (hid == null || user == null) return Stream.value(<T>[]);
+  return ref.watch(repoProvider).watch(hid, col, from);
+});
 
 final petsProvider = _collection(Col.pets, Pet.fromDoc);
 final membersProvider = _collection(Col.members, Member.fromDoc);
@@ -87,19 +85,22 @@ class Serving {
   final FoodType type;
   final String? selectedFoodId, barcode, photoPath;
   final String foodName, brand, flavor, size;
-  final int quarters;
-  final bool liked;
-  Serving(
-      {required this.type,
-      this.selectedFoodId,
-      required this.foodName,
-      this.brand = '',
-      this.flavor = '',
-      this.size = '',
-      this.barcode,
-      this.quarters = notChecked,
-      this.liked = false,
-      this.photoPath});
+  final int quarters, portion;
+  final bool liked, topOff;
+  Serving({
+    required this.type,
+    this.selectedFoodId,
+    required this.foodName,
+    this.brand = '',
+    this.flavor = '',
+    this.size = '',
+    this.barcode,
+    this.quarters = notChecked,
+    this.portion = 4,
+    this.topOff = false,
+    this.liked = false,
+    this.photoPath,
+  });
 }
 
 /// Everything that changes data.
@@ -159,12 +160,15 @@ class Store {
     if (s.selectedFoodId != null) {
       existing = foods.where((f) => f.id == s.selectedFoodId).firstOrNull;
     } else {
-      existing = (s.barcode == null ? null : foods.where((f) => f.barcode == s.barcode).firstOrNull) ??
+      existing =
+          (s.barcode == null ? null : foods.where((f) => f.barcode == s.barcode).firstOrNull) ??
           foods
-              .where((f) =>
-                  f.name.toLowerCase() == s.foodName.toLowerCase() &&
-                  f.brand.toLowerCase() == s.brand.toLowerCase() &&
-                  f.flavor.toLowerCase() == s.flavor.toLowerCase())
+              .where(
+                (f) =>
+                    f.name.toLowerCase() == s.foodName.toLowerCase() &&
+                    f.brand.toLowerCase() == s.brand.toLowerCase() &&
+                    f.flavor.toLowerCase() == s.flavor.toLowerCase(),
+              )
               .firstOrNull;
     }
     if (existing == null) {
@@ -181,7 +185,10 @@ class Store {
       size: existing.size.isEmpty ? s.size : existing.size,
       barcode: existing.barcode ?? s.barcode,
     );
-    if (updated.brand != existing.brand || updated.flavor != existing.flavor || updated.size != existing.size || updated.barcode != existing.barcode) {
+    if (updated.brand != existing.brand ||
+        updated.flavor != existing.flavor ||
+        updated.size != existing.size ||
+        updated.barcode != existing.barcode) {
       _put(Col.foods, updated);
     }
     return existing.id;
@@ -205,32 +212,91 @@ class Store {
     final feedingId = newId();
     for (final d in meds) {
       _put(
-          Col.meds,
-          MedDose(
-              petId: petId,
-              name: d.name,
-              dose: d.dose,
-              method: d.method,
-              outcome: d.outcome,
-              feedingId: feedingId,
-              memberId: memberId,
-              notes: d.notes,
-              timestamp: timestamp));
+        Col.meds,
+        MedDose(
+          petId: petId,
+          name: d.name,
+          dose: d.dose,
+          method: d.method,
+          outcome: d.outcome,
+          feedingId: feedingId,
+          memberId: memberId,
+          notes: d.notes,
+          timestamp: timestamp,
+        ),
+      );
     }
     for (final s in servings) {
       _put(
-          Col.meals,
-          Meal(
-              petId: petId,
-              foodId: _resolveFood(s),
-              quartersEaten: s.quarters,
-              liked: s.liked,
-              photoPath: s.photoPath,
-              memberId: memberId,
-              notes: notes,
-              timestamp: timestamp,
-              foodType: s.type.key,
-              feedingId: feedingId));
+        Col.meals,
+        Meal(
+          petId: petId,
+          foodId: _resolveFood(s),
+          quartersEaten: s.quarters,
+          portion: s.portion,
+          topOff: s.topOff,
+          liked: s.liked,
+          photoPath: s.photoPath,
+          memberId: memberId,
+          notes: notes,
+          timestamp: timestamp,
+          foodType: s.type.key,
+          feedingId: feedingId,
+        ),
+      );
+    }
+  }
+
+  /// One tap: serve [types] (or top off the dry), using the food last served of each type.
+  /// Returns what was saved, so it can be undone.
+  List<Meal> quickFeed(String petId, List<FoodType> types, {bool topOff = false}) {
+    final meals = _list(mealsProvider).where((m) => m.petId == petId && m.foodId != null).toList()
+      ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    final feedingId = newId();
+    final time = nowMs();
+    final me = ref.read(currentMemberIdProvider);
+    final saved = [
+      for (final t in types)
+        Meal(
+          petId: petId,
+          foodId: meals.where((m) => m.foodType == t.key).firstOrNull?.foodId,
+          foodType: t.key,
+          topOff: topOff,
+          memberId: me,
+          timestamp: time,
+          feedingId: feedingId,
+        ),
+    ];
+    for (final m in saved) {
+      _put(Col.meals, m);
+    }
+    return saved;
+  }
+
+  /// Puts back the meals from [quickFeed] or anything else, by removing them.
+  void undo(String col, Iterable<String> ids) => _repo.deleteAll(_hid, {col: ids});
+
+  /// Changes the time, pet or notes of an entry. A feeding moves together: all its
+  /// servings and any meds given in it.
+  void editEntry(String col, Record r, {int? time, String? petId, String? notes}) {
+    Json change(Record x) {
+      final m = x.toMap();
+      if (time != null && m.containsKey('timestamp')) m['timestamp'] = time;
+      if (petId != null && m.containsKey('petId')) m['petId'] = petId;
+      return m;
+    }
+
+    final map = change(r);
+    if (notes != null && map.containsKey('notes')) map['notes'] = notes;
+    _repo.saveMap(_hid, col, r.id, map);
+    final feedingId = r.toMap()['feedingId'] as String?;
+    if (feedingId != null && (col == Col.meals || col == Col.meds) && (time != null || petId != null)) {
+      for (final m in _list(mealsProvider).where((m) => m.feedingId == feedingId && m.id != r.id)) {
+        _repo.saveMap(_hid, Col.meals, m.id, change(m));
+      }
+      for (final d in _list(medsProvider).where((d) => d.feedingId == feedingId && d.id != r.id)) {
+        _repo.saveMap(_hid, Col.meds, d.id, change(d));
+      }
     }
   }
 
@@ -296,17 +362,19 @@ class Store {
     final feedingId = newId();
     for (final s in servings) {
       _put(
-          Col.stationFeedings,
-          StationFeeding(
-              stationId: stationId,
-              feedingId: feedingId,
-              foodId: _resolveFood(s),
-              foodType: s.type.key,
-              quartersEaten: s.quarters,
-              photoPath: s.photoPath,
-              memberId: memberId,
-              notes: notes,
-              timestamp: timestamp));
+        Col.stationFeedings,
+        StationFeeding(
+          stationId: stationId,
+          feedingId: feedingId,
+          foodId: _resolveFood(s),
+          foodType: s.type.key,
+          quartersEaten: s.quarters,
+          photoPath: s.photoPath,
+          memberId: memberId,
+          notes: notes,
+          timestamp: timestamp,
+        ),
+      );
     }
   }
 
@@ -315,17 +383,19 @@ class Store {
     for (final v in visits) {
       final fill = lastFill(stationId, v.timestamp).firstOrNull?.feedingId;
       _put(
-          Col.stationVisits,
-          StationVisit(
-              id: v.id,
-              stationId: stationId,
-              feedingId: fill,
-              visitor: v.visitor,
-              petId: v.petId,
-              liked: v.liked,
-              memberId: v.memberId,
-              notes: v.notes,
-              timestamp: v.timestamp));
+        Col.stationVisits,
+        StationVisit(
+          id: v.id,
+          stationId: stationId,
+          feedingId: fill,
+          visitor: v.visitor,
+          petId: v.petId,
+          liked: v.liked,
+          memberId: v.memberId,
+          notes: v.notes,
+          timestamp: v.timestamp,
+        ),
+      );
     }
   }
 

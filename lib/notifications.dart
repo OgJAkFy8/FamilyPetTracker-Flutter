@@ -56,9 +56,12 @@ class Notifications {
           requestSoundPermission: false,
           requestBadgePermission: false,
           notificationCategories: [
-            DarwinNotificationCategory(_category, actions: [
-              DarwinNotificationAction.plain(_doneAction, 'Done', options: {DarwinNotificationActionOption.foreground}),
-            ]),
+            DarwinNotificationCategory(
+              _category,
+              actions: [
+                DarwinNotificationAction.plain(_doneAction, 'Done', options: {DarwinNotificationActionOption.foreground}),
+              ],
+            ),
           ],
         ),
       ),
@@ -102,9 +105,11 @@ class Notifications {
       return ok;
     }
     if (Platform.isIOS) {
-      return await _plugin
-              .resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>()
-              ?.requestPermissions(alert: true, sound: true, badge: true) ??
+      return await _plugin.resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>()?.requestPermissions(
+            alert: true,
+            sound: true,
+            badge: true,
+          ) ??
           false;
     }
     return false;

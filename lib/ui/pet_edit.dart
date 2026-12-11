@@ -20,6 +20,7 @@ class _PetEditScreenState extends ConsumerState<PetEditScreen> {
   String species = 'Cat';
   String? photoPath;
   bool outdoor = false;
+  bool? walks;
   Pet? existing;
 
   @override
@@ -33,6 +34,7 @@ class _PetEditScreenState extends ConsumerState<PetEditScreen> {
       species = speciesOptions.contains(p.species) ? p.species : 'Other';
       photoPath = p.photoPath;
       outdoor = p.outdoor;
+      walks = p.walks;
     }
   }
 
@@ -102,6 +104,13 @@ class _PetEditScreenState extends ConsumerState<PetEditScreen> {
           value: outdoor,
           onChanged: (v) => setState(() => outdoor = v),
         ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Goes on walks'),
+          subtitle: const Text('Shows a Walk button and walk times, e.g. for dogs.'),
+          value: walks ?? species == 'Dog',
+          onChanged: (v) => setState(() => walks = v),
+        ),
         const SizedBox(height: 8),
         TextField(
           controller: notes,
@@ -122,6 +131,7 @@ class _PetEditScreenState extends ConsumerState<PetEditScreen> {
                         photoPath: photoPath,
                         clearPhoto: photoPath == null,
                         outdoor: outdoor,
+                        walks: walks ?? species == 'Dog',
                       ));
                   Navigator.pop(context);
                 },

@@ -4,6 +4,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/food_lookup.dart';
 import '../data/models.dart';
 import '../state.dart';
 import '../util/format.dart';
@@ -17,6 +18,9 @@ class ServingForm {
   String? foodId, barcode, photoPath;
   final name = TextEditingController();
   final brand = TextEditingController();
+  final flavor = TextEditingController();
+  final size = TextEditingController();
+  bool lookingUp = false;
   int quarters = notChecked;
   bool liked = false;
 
@@ -26,6 +30,8 @@ class ServingForm {
     foodId = f.id;
     name.text = f.name;
     brand.text = f.brand;
+    flavor.text = f.flavor;
+    size.text = f.size;
     barcode = f.barcode;
   }
 
@@ -34,6 +40,8 @@ class ServingForm {
       selectedFoodId: foodId,
       foodName: name.text.trim(),
       brand: brand.text.trim(),
+      flavor: flavor.text.trim(),
+      size: size.text.trim(),
       barcode: barcode,
       quarters: quarters,
       liked: liked,
@@ -42,6 +50,8 @@ class ServingForm {
   void dispose() {
     name.dispose();
     brand.dispose();
+    flavor.dispose();
+    size.dispose();
   }
 }
 
@@ -71,17 +81,35 @@ class ServingCard extends StatelessWidget {
             final code = await scanBarcode(context);
             if (code == null || !context.mounted) return;
             final known = foods.where((f) => f.barcode == code).firstOrNull;
+            if (known != null) {
+              update(() => form.select(known));
+              showMessage(context, 'Found ${known.name}');
+              return;
+            }
             update(() {
-              if (known != null) {
-                form.select(known);
+              form.foodId = null;
+              form.barcode = code;
+              form.lookingUp = true;
+            });
+            final info = await lookUpBarcode(code);
+            update(() {
+              form.lookingUp = false;
+              if (info != null) {
+                form.name.text = info.name;
+                form.brand.text = info.brand;
+                form.flavor.text = info.flavor;
+                form.size.text = info.size;
               } else {
-                form.foodId = null;
-                form.barcode = code;
                 form.name.clear();
                 form.brand.clear();
+                form.flavor.clear();
+                form.size.clear();
               }
             });
-            showMessage(context, known != null ? 'Found ${known.name}' : "New food. Type its name and it'll be remembered.");
+            if (context.mounted) {
+              showMessage(context,
+                  info != null ? 'Found ${info.brand} ${info.name}. Check the details.' : "Not in the food database. Type its name and it'll be remembered.");
+            }
           },
           icon: const Icon(Icons.qr_code_scanner),
           label: const Text('Scan barcode'),
@@ -93,7 +121,7 @@ class ServingCard extends StatelessWidget {
               for (final f in foods)
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(label: Text(f.name), selected: f.id == form.foodId, onSelected: (_) => update(() => form.select(f))),
+                  child: ChoiceChip(label: Text(f.flavor.isEmpty ? f.name : '${f.name} · ${f.flavor}'), selected: f.id == form.foodId, onSelected: (_) => update(() => form.select(f))),
                 ),
             ]),
           ),
@@ -102,11 +130,30 @@ class ServingCard extends StatelessWidget {
           decoration: const InputDecoration(labelText: 'Food name', border: OutlineInputBorder()),
           onChanged: (_) => update(() => form.foodId = null),
         ),
+        if (form.lookingUp) const LinearProgressIndicator(),
         TextField(
           controller: form.brand,
           decoration: const InputDecoration(labelText: 'Brand (optional)', border: OutlineInputBorder()),
           onChanged: (_) => update(() => form.foodId = null),
         ),
+        Row(children: [
+          Expanded(
+            child: TextField(
+              controller: form.flavor,
+              decoration: const InputDecoration(labelText: 'Flavor', border: OutlineInputBorder()),
+              onChanged: (_) => update(() => form.foodId = null),
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 110,
+            child: TextField(
+              controller: form.size,
+              decoration: const InputDecoration(labelText: 'Size', border: OutlineInputBorder()),
+              onChanged: (_) => update(() {}),
+            ),
+          ),
+        ]),
         if (form.barcode != null) Text('Barcode: ${form.barcode}', style: Theme.of(context).textTheme.bodySmall),
         Text('Already eaten? Otherwise leave "Not yet" and record it at the next meal.', style: Theme.of(context).textTheme.bodySmall),
         AmountAndLike(
@@ -358,7 +405,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               const Text('How much of it was eaten?'),
               for (final m in last)
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('${FoodType.from(m.foodType).label} · ${foodById[m.foodId]?.name ?? 'Food'}',
+                  Text('${FoodType.from(m.foodType).label} · ${foodById[m.foodId]?.description ?? 'Food'}',
                       style: const TextStyle(fontWeight: FontWeight.w600)),
                   Builder(builder: (_) {
                     final r = lastResults[m.id] ?? (m.quartersEaten, m.liked);

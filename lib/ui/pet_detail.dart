@@ -13,6 +13,7 @@ import 'feed.dart';
 import 'health.dart';
 import 'pet_edit.dart';
 import 'reminder_edit.dart';
+import 'walk.dart';
 import 'widgets.dart';
 
 class _Entry {
@@ -46,6 +47,7 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
     final health = ref.list(healthProvider).where((h) => h.petId == petId).toList();
     final presence = ref.list(presenceProvider).where((p) => p.petId == petId).toList()..sort((a, b) => b.timestamp.compareTo(a.timestamp));
     final meds = ref.list(medsProvider).where((d) => d.petId == petId).toList();
+    final walks = ref.list(walksProvider).where((w) => w.petId == petId).toList();
     final stations = ref.list(stationsProvider);
     final visits = ref.list(stationVisitsProvider);
     final fills = ref.list(stationFeedingsProvider);
@@ -62,7 +64,7 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
       for (final m in meals)
         _Entry(
           m.timestamp,
-          '🍽️ ${[foodById[m.foodId]?.name, foodById[m.foodId]?.brand].where((s) => s != null && s.isNotEmpty).join(' · ').ifEmpty('Meal')}${m.liked ? '  👍' : ''}',
+          '🍽️ ${[foodById[m.foodId]?.brand, foodById[m.foodId]?.description].where((s) => s != null && s.isNotEmpty).join(' · ').ifEmpty('Meal')}${m.liked ? '  👍' : ''}',
           detail: eatenLabel(m.quartersEaten).capitalized,
           photo: m.photoPath,
           notes: m.notes,
@@ -89,6 +91,8 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
           ].where((s) => s.isNotEmpty).join(' · '),
           onDelete: () => store.deleteStationVisit(sm.visit),
         ),
+      for (final w in walks)
+        _Entry(w.timestamp, '🦮 Walk · ${walkSummary(w.minutes, w.meters)}', notes: w.notes, who: names[w.memberId], onDelete: () => store.deleteWalk(w)),
       for (final p in presence)
         _Entry(p.timestamp, p.arrived ? '🏠 Arrived' : '🌳 Left', notes: p.notes, who: names[p.memberId], onDelete: () => store.deletePresence(p)),
     ]..sort((a, b) => b.time.compareTo(a.time));
@@ -119,6 +123,10 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
               child: FilledButton.icon(
                   onPressed: () => open(HealthScreen(petId: petId)), icon: const Icon(Icons.medical_services), label: const Text('Health & meds'))),
         ]),
+        if (pet.walks) ...[
+          const SizedBox(height: 8),
+          FilledButton.tonalIcon(onPressed: () => open(WalkScreen(petId: petId)), icon: const Icon(Icons.directions_walk), label: const Text('Walk')),
+        ],
         if (pet.outdoor) ...[
           const SizedBox(height: 8),
           Row(children: [
@@ -135,7 +143,8 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
         ),
         const SizedBox(height: 12),
         _todayCard(context, meals.where((m) => m.timestamp >= startOfToday).toList(), health.where((h) => h.timestamp >= startOfToday).toList(),
-            meds.where((d) => d.timestamp >= startOfToday).toList(), names, now),
+            meds.where((d) => d.timestamp >= startOfToday).toList(), names, now,
+            walks: pet.walks ? walks.where((w) => w.timestamp >= startOfToday).toList() : null),
         if (upcoming.isNotEmpty) ...[
           const SizedBox(height: 12),
           const SectionLabel('Coming up'),
@@ -166,7 +175,8 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
     );
   }
 
-  Widget _todayCard(BuildContext context, List<Meal> meals, List<HealthEvent> health, List<MedDose> meds, Map<String, String> names, int now) {
+  Widget _todayCard(BuildContext context, List<Meal> meals, List<HealthEvent> health, List<MedDose> meds, Map<String, String> names, int now,
+      {List<Walk>? walks}) {
     final feedings = meals.map((m) => m.feedingId ?? '${m.timestamp}').toSet().length;
     final last = meals.isEmpty ? null : meals.reduce((a, b) => a.timestamp > b.timestamp ? a : b);
     final counts = <HealthType, int>{};
@@ -184,6 +194,10 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
           Text(last == null
               ? '🍽️ Not fed yet today'
               : '🍽️ Fed ${plural(feedings, 'time')} · last ${relativeTime(last.timestamp, now)}${names[last.memberId] != null ? ' by ${names[last.memberId]}' : ''}'),
+          if (walks != null)
+            Text(walks.isEmpty
+                ? '🦮 No walks yet today'
+                : '🦮 Walked ${plural(walks.length, 'time')} · ${walkSummary(walks.fold(0, (a, w) => a + w.minutes), walks.fold(0, (a, w) => a + w.meters))}'),
           Text(sorted.isEmpty ? 'No health notes today' : sorted.map((e) => '${e.key.emoji} ${e.key.label} ×${e.value}').join('   ')),
           for (final d in meds..sort((a, b) => a.timestamp.compareTo(b.timestamp)))
             Text('${d.label} · ${formatTime(d.timestamp)}${names[d.memberId] != null ? ' by ${names[d.memberId]}' : ''}'),

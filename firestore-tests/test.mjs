@@ -42,6 +42,7 @@ await check('kid looks up the code', assertSucceeds(getDoc(doc(kid, 'invites', C
 await check('kid joins with the code', assertSucceeds(updateDoc(doc(kid, 'households', HID), { memberUids: arrayUnion('kid'), joinCode: CODE, 'memberNames.kid': 'Maya' })));
 await check('kid reads pets', assertSucceeds(getDocs(collection(kid, 'households', HID, 'pets'))));
 await check('kid logs a meal', assertSucceeds(setDoc(doc(kid, 'households', HID, 'meals', 'm1'), { petId: 'p', quartersEaten: 2, notes: '' })));
+await check('kid logs a walk', assertSucceeds(setDoc(doc(kid, 'households', HID, 'walks', 'w1'), { petId: 'p', minutes: 20, meters: 1500, notes: '' })));
 await check('kid logs a reminder', assertSucceeds(setDoc(doc(kid, 'households', HID, 'reminders', 'r1'), { title: 'Pill', timeMillis: 1 })));
 await check('kid cannot add a pet', assertFails(setDoc(doc(kid, 'households', HID, 'pets', 'p1'), { name: 'Fake' })));
 await check('kid cannot change family', assertFails(setDoc(doc(kid, 'households', HID, 'members', 'x'), { name: 'X' })));

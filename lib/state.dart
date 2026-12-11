@@ -73,6 +73,7 @@ final stationsProvider = _collection(Col.stations, Station.fromDoc);
 final stationFeedingsProvider = _collection(Col.stationFeedings, StationFeeding.fromDoc);
 final stationVisitsProvider = _collection(Col.stationVisits, StationVisit.fromDoc);
 final medsProvider = _collection(Col.meds, MedDose.fromDoc);
+final walksProvider = _collection(Col.walks, Walk.fromDoc);
 
 /// The current value of a list, or empty while it loads.
 extension WatchList on WidgetRef {
@@ -85,7 +86,7 @@ final storeProvider = Provider<Store>((ref) => Store(ref));
 class Serving {
   final FoodType type;
   final String? selectedFoodId, barcode, photoPath;
-  final String foodName, brand;
+  final String foodName, brand, flavor, size;
   final int quarters;
   final bool liked;
   Serving(
@@ -93,6 +94,8 @@ class Serving {
       this.selectedFoodId,
       required this.foodName,
       this.brand = '',
+      this.flavor = '',
+      this.size = '',
       this.barcode,
       this.quarters = notChecked,
       this.liked = false,
@@ -128,6 +131,7 @@ class Store {
       Col.presence: _list(presenceProvider).where((m) => mine(m.petId)).map((m) => m.id),
       Col.stationVisits: _list(stationVisitsProvider).where((m) => m.petId == p.id).map((m) => m.id),
       Col.meds: _list(medsProvider).where((m) => mine(m.petId)).map((m) => m.id),
+      Col.walks: _list(walksProvider).where((m) => mine(m.petId)).map((m) => m.id),
       Col.reminders: _list(remindersProvider).where((m) => m.petId == p.id).map((m) => m.id),
       Col.pets: [p.id],
     });
@@ -149,21 +153,38 @@ class Store {
   }
 
   // Foods
-  String _resolveFood(String? selectedId, String name, String brand, String? barcode) {
+  String _resolveFood(Serving s) {
     final foods = _list(foodsProvider);
-    if (selectedId != null) {
-      final existing = foods.where((f) => f.id == selectedId).firstOrNull;
-      if (existing != null && existing.barcode == null && barcode != null) {
-        _put(Col.foods, Food(id: existing.id, name: existing.name, brand: existing.brand, barcode: barcode));
-      }
-      return selectedId;
+    Food? existing;
+    if (s.selectedFoodId != null) {
+      existing = foods.where((f) => f.id == s.selectedFoodId).firstOrNull;
+    } else {
+      existing = (s.barcode == null ? null : foods.where((f) => f.barcode == s.barcode).firstOrNull) ??
+          foods
+              .where((f) =>
+                  f.name.toLowerCase() == s.foodName.toLowerCase() &&
+                  f.brand.toLowerCase() == s.brand.toLowerCase() &&
+                  f.flavor.toLowerCase() == s.flavor.toLowerCase())
+              .firstOrNull;
     }
-    final match = (barcode == null ? null : foods.where((f) => f.barcode == barcode).firstOrNull) ??
-        foods.where((f) => f.name.toLowerCase() == name.toLowerCase() && f.brand.toLowerCase() == brand.toLowerCase()).firstOrNull;
-    if (match != null) return match.id;
-    final f = Food(name: name, brand: brand, barcode: barcode);
-    _put(Col.foods, f);
-    return f.id;
+    if (existing == null) {
+      final f = Food(name: s.foodName, brand: s.brand, flavor: s.flavor, size: s.size, barcode: s.barcode);
+      _put(Col.foods, f);
+      return f.id;
+    }
+    // Fill in details the saved food is missing, such as a barcode scanned later.
+    final updated = Food(
+      id: existing.id,
+      name: existing.name,
+      brand: existing.brand.isEmpty ? s.brand : existing.brand,
+      flavor: existing.flavor.isEmpty ? s.flavor : existing.flavor,
+      size: existing.size.isEmpty ? s.size : existing.size,
+      barcode: existing.barcode ?? s.barcode,
+    );
+    if (updated.brand != existing.brand || updated.flavor != existing.flavor || updated.size != existing.size || updated.barcode != existing.barcode) {
+      _put(Col.foods, updated);
+    }
+    return existing.id;
   }
 
   /// Saves how much of the last meal was eaten, and what was served now, all at [timestamp].
@@ -201,7 +222,7 @@ class Store {
           Col.meals,
           Meal(
               petId: petId,
-              foodId: _resolveFood(s.selectedFoodId, s.foodName, s.brand, s.barcode),
+              foodId: _resolveFood(s),
               quartersEaten: s.quarters,
               liked: s.liked,
               photoPath: s.photoPath,
@@ -234,6 +255,8 @@ class Store {
   }
 
   void deleteMed(MedDose d) => _del(Col.meds, d.id);
+  void logWalk(Walk w) => _put(Col.walks, w);
+  void deleteWalk(Walk w) => _del(Col.walks, w.id);
   void logPresence(PresenceEvent e) => _put(Col.presence, e);
   void deletePresence(PresenceEvent e) => _del(Col.presence, e.id);
 
@@ -277,7 +300,7 @@ class Store {
           StationFeeding(
               stationId: stationId,
               feedingId: feedingId,
-              foodId: _resolveFood(s.selectedFoodId, s.foodName, s.brand, s.barcode),
+              foodId: _resolveFood(s),
               foodType: s.type.key,
               quartersEaten: s.quarters,
               photoPath: s.photoPath,

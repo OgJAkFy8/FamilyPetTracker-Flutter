@@ -49,6 +49,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final presence = ref.list(presenceProvider);
     final visits = ref.list(stationVisitsProvider);
     final meds = ref.list(medsProvider);
+    final walks = ref.list(walksProvider);
     final stations = ref.list(stationsProvider);
     final fills = ref.list(stationFeedingsProvider);
     final foodNames = {for (final f in ref.list(foodsProvider)) f.id: f.name};
@@ -79,6 +80,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     for (final d in meds.where((d) => d.timestamp >= startOfToday)) {
       activity.add((d.timestamp, '${petNames[d.petId] ?? '?'}: ${d.label}', names[d.memberId]));
     }
+    for (final w in walks.where((w) => w.timestamp >= startOfToday)) {
+      activity.add((w.timestamp, '${petNames[w.petId] ?? '?'}: 🦮 walk, ${walkSummary(w.minutes, w.meters)}', names[w.memberId]));
+    }
     final stationNames = {for (final s in stations) s.id: s.name};
     for (final v in visits.where((v) => v.timestamp >= startOfToday)) {
       activity.add((v.timestamp, '${stationNames[v.stationId] ?? 'A station'}: ${visitLabel(v, petNames)} ate', names[v.memberId]));
@@ -106,6 +110,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   pet,
                   lastMeal: newest(meals.where((m) => m.petId == pet.id), (m) => m.timestamp),
                   lastPresence: newest(presence.where((p) => p.petId == pet.id), (p) => p.timestamp),
+                  lastWalk: newest(walks.where((w) => w.petId == pet.id), (w) => w.timestamp),
                   healthToday: health.where((h) => h.petId == pet.id && h.timestamp >= startOfToday).toList(),
                   // Fed recently: a meal, or seen eating at a feeding station.
                   recentlyFed: meals.any((m) => m.petId == pet.id && m.timestamp >= fedSince) ||
@@ -153,6 +158,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget _petTile(BuildContext context, Pet pet,
       {Meal? lastMeal,
       PresenceEvent? lastPresence,
+      Walk? lastWalk,
       required List<HealthEvent> healthToday,
       required bool recentlyFed,
       required Map<String, String> names,
@@ -183,6 +189,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         '${names[lastMeal.memberId] != null ? ' by ${names[lastMeal.memberId]}' : ''}'
                         '${lastMeal.quartersEaten >= 0 ? ' · ${eatenLabel(lastMeal.quartersEaten)}' : ''}'),
                 if (pet.outdoor) Text(presenceLine(lastPresence, now)),
+                if (pet.walks) Text(lastWalk == null ? '🦮 No walks logged yet' : '🦮 Walked ${relativeTime(lastWalk.timestamp + lastWalk.minutes * 60000, now)}'),
                 if (sorted.isNotEmpty) Text('Today: ${sorted.map((e) => '${e.key.emoji}×${e.value}').join('  ')}'),
               ]),
             ),

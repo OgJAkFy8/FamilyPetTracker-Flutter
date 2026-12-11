@@ -30,9 +30,21 @@ class Pet implements Record {
   final String? photoPath;
   final int createdAt;
   final bool outdoor;
-  Pet({String? id, required this.name, this.species = 'Cat', this.notes = '', this.photoPath, int? createdAt, this.outdoor = false})
+
+  /// Shows a Walk button and walk totals, e.g. for dogs.
+  final bool walks;
+  Pet(
+      {String? id,
+      required this.name,
+      this.species = 'Cat',
+      this.notes = '',
+      this.photoPath,
+      int? createdAt,
+      this.outdoor = false,
+      bool? walks})
       : id = id ?? newId(),
-        createdAt = createdAt ?? nowMs();
+        createdAt = createdAt ?? nowMs(),
+        walks = walks ?? species == 'Dog';
   factory Pet.fromDoc(String id, Json d) => Pet(
       id: id,
       name: _s(d, 'name', '?'),
@@ -40,17 +52,20 @@ class Pet implements Record {
       notes: _s(d, 'notes'),
       photoPath: _sn(d, 'photoPath'),
       createdAt: _i(d, 'createdAt'),
-      outdoor: _b(d, 'outdoor'));
+      outdoor: _b(d, 'outdoor'),
+      walks: d['walks'] as bool?);
   @override
-  Json toMap() => {'name': name, 'species': species, 'photoPath': photoPath, 'notes': notes, 'createdAt': createdAt, 'outdoor': outdoor};
-  Pet copyWith({String? name, String? species, String? notes, String? photoPath, bool clearPhoto = false, bool? outdoor}) => Pet(
+  Json toMap() =>
+      {'name': name, 'species': species, 'photoPath': photoPath, 'notes': notes, 'createdAt': createdAt, 'outdoor': outdoor, 'walks': walks};
+  Pet copyWith({String? name, String? species, String? notes, String? photoPath, bool clearPhoto = false, bool? outdoor, bool? walks}) => Pet(
       id: id,
       name: name ?? this.name,
       species: species ?? this.species,
       notes: notes ?? this.notes,
       photoPath: clearPhoto ? null : (photoPath ?? this.photoPath),
       createdAt: createdAt,
-      outdoor: outdoor ?? this.outdoor);
+      outdoor: outdoor ?? this.outdoor,
+      walks: walks ?? this.walks);
 }
 
 class Member implements Record {
@@ -66,12 +81,16 @@ class Member implements Record {
 class Food implements Record {
   @override
   final String id;
-  final String name, brand;
+  final String name, brand, flavor, size;
   final String? barcode;
-  Food({String? id, required this.name, this.brand = '', this.barcode}) : id = id ?? newId();
-  factory Food.fromDoc(String id, Json d) => Food(id: id, name: _s(d, 'name', '?'), brand: _s(d, 'brand'), barcode: _sn(d, 'barcode'));
+  Food({String? id, required this.name, this.brand = '', this.flavor = '', this.size = '', this.barcode}) : id = id ?? newId();
+  factory Food.fromDoc(String id, Json d) => Food(
+      id: id, name: _s(d, 'name', '?'), brand: _s(d, 'brand'), flavor: _s(d, 'flavor'), size: _s(d, 'size'), barcode: _sn(d, 'barcode'));
   @override
-  Json toMap() => {'name': name, 'brand': brand, 'barcode': barcode};
+  Json toMap() => {'name': name, 'brand': brand, 'flavor': flavor, 'size': size, 'barcode': barcode};
+
+  /// "Friskies Pate · Salmon · 5.5 oz".
+  String get description => [name, if (flavor.isNotEmpty) flavor, if (size.isNotEmpty) size].join(' · ');
 }
 
 enum FoodType {
@@ -495,11 +514,44 @@ class MedDose implements Record {
   }
 }
 
+/// A walk: when it started, how long, and how far.
+class Walk implements Record {
+  @override
+  final String id;
+  final String petId, notes;
+  final String? memberId;
+  final int timestamp, minutes;
+
+  /// Distance in meters; 0 if not recorded.
+  final int meters;
+  Walk({String? id, required this.petId, this.minutes = 0, this.meters = 0, this.memberId, this.notes = '', int? timestamp})
+      : id = id ?? newId(),
+        timestamp = timestamp ?? nowMs();
+  factory Walk.fromDoc(String id, Json d) => Walk(
+      id: id,
+      petId: _s(d, 'petId'),
+      minutes: _i(d, 'minutes'),
+      meters: _i(d, 'meters'),
+      memberId: _sn(d, 'memberId'),
+      notes: _s(d, 'notes'),
+      timestamp: _i(d, 'timestamp'));
+  @override
+  Json toMap() => {'petId': petId, 'minutes': minutes, 'meters': meters, 'memberId': memberId, 'notes': notes, 'timestamp': timestamp};
+}
+
+const metersPerMile = 1609.344;
+
+/// "25 min · 1.2 mi".
+String walkSummary(int minutes, int meters) => [
+      if (minutes > 0) minutes >= 60 ? '${minutes ~/ 60} h${minutes % 60 > 0 ? ' ${minutes % 60} min' : ''}' : '$minutes min',
+      if (meters > 0) '${(meters / metersPerMile).toStringAsFixed(1)} mi',
+    ].join(' · ');
+
 /// Firestore collection names, shared with the Android app.
 class Col {
   static const pets = 'pets', members = 'members', foods = 'foods', meals = 'meals', health = 'health_events';
   static const presence = 'presence_events', reminders = 'reminders', stations = 'stations';
-  static const stationFeedings = 'station_feedings', stationVisits = 'station_visits', meds = 'med_doses';
+  static const stationFeedings = 'station_feedings', stationVisits = 'station_visits', meds = 'med_doses', walks = 'walks';
 }
 
 typedef FromDoc<T> = T Function(String id, Json d);

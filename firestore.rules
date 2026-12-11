@@ -115,9 +115,9 @@ service cloud.firestore {
       // Everyday records: anyone in the household logs and fixes them.
       match /{col}/{docId} {
         allow read, delete: if col in ['foods', 'meals', 'health_events', 'presence_events', 'reminders',
-                                       'station_feedings', 'station_visits', 'med_doses'] && isMember(hid);
+                                       'station_feedings', 'station_visits', 'med_doses', 'walks'] && isMember(hid);
         allow create, update: if col in ['foods', 'meals', 'health_events', 'presence_events', 'reminders',
-                                         'station_feedings', 'station_visits', 'med_doses'] && isMember(hid)
+                                         'station_feedings', 'station_visits', 'med_doses', 'walks'] && isMember(hid)
           && request.resource.data.keys().size() <= 16
           && shortText(request.resource.data.get('notes', ''), 2000)
           && shortText(request.resource.data.get('name', ''), 200)

@@ -357,7 +357,7 @@ class _StationFillScreenState extends ConsumerState<StationFillScreen> {
               const Text('How much is gone?'),
               for (final f in last)
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('${FoodType.from(f.foodType).label} · ${foodById[f.foodId]?.name ?? 'Food'}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                  Text('${FoodType.from(f.foodType).label} · ${foodById[f.foodId]?.description ?? 'Food'}', style: const TextStyle(fontWeight: FontWeight.w600)),
                   AmountAndLike(
                     quarters: lastResults[f.id] ?? f.quartersEaten,
                     liked: false,

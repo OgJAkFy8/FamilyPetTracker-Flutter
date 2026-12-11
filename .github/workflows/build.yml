@@ -46,7 +46,12 @@ jobs:
       - name: Show the signing key's fingerprints (public; these go in Firebase)
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: keytool -list -v -keystore "$ANDROID_KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" | grep -E "Alias|SHA1:|SHA256:"
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            echo "::error::The ANDROID_KEYSTORE_PASSWORD secret is missing or empty."
+            exit 1
+          fi
+          keytool -list -v -keystore "$ANDROID_KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" | grep -E "Alias|SHA1:|SHA256:"
 
       - name: Build APK
         env:

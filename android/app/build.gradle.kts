@@ -31,31 +31,23 @@ android {
     }
 
     signingConfigs {
-        // Builds on GitHub are signed with a private key kept in the repository's
-        // secrets (ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD). Until those are
-        // set, they fall back to the shared sideload key, which is public.
-        create("release") {
-            val keystore = System.getenv("ANDROID_KEYSTORE_PATH")
-            if (keystore != null && file(keystore).exists()) {
+        // GitHub builds are signed with the private key kept in the repository's secrets
+        // (ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD). Builds on a computer
+        // without it use the usual debug key and can't update the installed app.
+        val keystore = System.getenv("ANDROID_KEYSTORE_PATH")
+        if (keystore != null && file(keystore).exists()) {
+            create("release") {
                 storeFile = file(keystore)
                 storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
                 keyAlias = "pettracker"
                 keyPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-            } else {
-                storeFile = file("signing/sideload.keystore")
-                storePassword = "android"
-                keyAlias = "sideload"
-                keyPassword = "android"
             }
         }
     }
 
     buildTypes {
-        debug {
-            signingConfig = signingConfigs.getByName("release")
-        }
         release {
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 }

@@ -13,6 +13,3 @@ key.properties
 **/*.keystore
 **/*.jks
 
-# The shared sideload key (same as the Android app) is kept on purpose so GitHub builds
-# install over each other. Swap for a private key before any app store release.
-!app/signing/sideload.keystore

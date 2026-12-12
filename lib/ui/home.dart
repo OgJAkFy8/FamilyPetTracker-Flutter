@@ -12,6 +12,7 @@ import '../data/reminder_logic.dart';
 import '../state.dart';
 import '../util/format.dart';
 import 'pet_detail.dart';
+import 'report.dart';
 import 'stations.dart';
 import 'widgets.dart';
 
@@ -105,7 +106,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Pet Tracker'),
-        actions: [TextButton.icon(onPressed: widget.onOpenSettings, icon: const Icon(Icons.person), label: Text(current?.name ?? 'Who are you?'))],
+        actions: [
+          IconButton(tooltip: "Share today's report", icon: const Icon(Icons.share), onPressed: () => showDayReport(context, ref)),
+          TextButton.icon(onPressed: widget.onOpenSettings, icon: const Icon(Icons.person), label: Text(current?.name ?? 'Who are you?')),
+        ],
       ),
       body: pets.isEmpty
           ? Center(

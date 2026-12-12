@@ -10,6 +10,7 @@ import '../data/reminder_logic.dart';
 import '../state.dart';
 import '../util/format.dart';
 import 'quick.dart';
+import 'report.dart';
 import 'pet_edit.dart';
 import 'reminder_edit.dart';
 import 'widgets.dart';
@@ -124,6 +125,7 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
       appBar: AppBar(
         title: Text(pet.name),
         actions: [
+          IconButton(tooltip: "Share ${pet.name}'s day", icon: const Icon(Icons.share), onPressed: () => showDayReport(context, ref, petId: petId)),
           IconButton(
             onPressed: () => open(PetEditScreen(petId: petId)),
             icon: const Icon(Icons.edit),

@@ -29,7 +29,17 @@ class PetTrackerApp extends StatelessWidget {
     ThemeData theme(Brightness b) => ThemeData(
       colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2E7D6B), brightness: b),
     );
-    return MaterialApp(title: 'Pet Tracker', theme: theme(Brightness.light), darkTheme: theme(Brightness.dark), home: const _Gate());
+    return MaterialApp(
+      title: 'Pet Tracker',
+      theme: theme(Brightness.light),
+      darkTheme: theme(Brightness.dark),
+      // Keep every screen, sheet and note above the phone's own navigation buttons.
+      builder: (context, child) => ColoredBox(
+        color: Theme.of(context).colorScheme.surfaceContainer,
+        child: SafeArea(top: false, child: child ?? const SizedBox()),
+      ),
+      home: const _Gate(),
+    );
   }
 }
 

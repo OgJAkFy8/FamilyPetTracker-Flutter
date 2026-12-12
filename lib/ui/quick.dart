@@ -100,6 +100,7 @@ Widget _grid(BuildContext context, List<_Button> buttons, {int columns = 4}) => 
 
 /// The buttons that aren't on the pet's page, plus the full health form.
 Future<void> _showMore(BuildContext context, Pet pet, List<_Button> buttons, VoidCallback openForm) async {
+  ScaffoldMessenger.of(context).hideCurrentSnackBar();
   final picked = await showModalBottomSheet<VoidCallback>(
     context: context,
     showDragHandle: true,
@@ -147,6 +148,7 @@ Future<void> showFeedSheet(BuildContext context, WidgetRef ref, Pet pet) async {
   final store = ref.read(storeProvider);
   final stations = ref.read(stationsProvider).value ?? const <Station>[];
   final at = store.lastFeedingStations(pet.id);
+  ScaffoldMessenger.of(context).hideCurrentSnackBar();
   final choice = await showModalBottomSheet<int>(
     context: context,
     showDragHandle: true,
@@ -207,6 +209,7 @@ Future<void> showMedSheet(BuildContext context, WidgetRef ref, Pet pet) async {
     return;
   }
   final last = {for (final d in (ref.read(medsProvider).value ?? const <MedDose>[]).where((d) => d.petId == pet.id)) d.name: d};
+  ScaffoldMessenger.of(context).hideCurrentSnackBar();
   final name = await showModalBottomSheet<String>(
     context: context,
     showDragHandle: true,
@@ -246,12 +249,13 @@ Future<void> editEntry(BuildContext context, WidgetRef ref, String col, Record r
   String? petId = map['petId'] as String?;
   final notes = TextEditingController(text: (map['notes'] as String?) ?? '');
   final isFeeding = map['feedingId'] != null && (col == Col.meals || col == Col.meds);
+  ScaffoldMessenger.of(context).hideCurrentSnackBar();
   final result = await showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
     builder: (c) => StatefulBuilder(
-      builder: (c, setLocal) => Padding(
+      builder: (c, setLocal) => SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.of(c).viewInsets.bottom),
         child: Column(
           mainAxisSize: MainAxisSize.min,

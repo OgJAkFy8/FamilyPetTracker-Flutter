@@ -47,6 +47,7 @@ Future<(Food, FoodType)?> editFood(BuildContext context, WidgetRef ref, Food foo
   final size = TextEditingController(text: food.size);
   final sizeLower = food.size.toLowerCase();
   var type = (sizeLower.contains('lb') || sizeLower.contains('kg')) ? FoodType.dry : FoodType.wet;
+  ScaffoldMessenger.of(context).hideCurrentSnackBar();
   final saved = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,

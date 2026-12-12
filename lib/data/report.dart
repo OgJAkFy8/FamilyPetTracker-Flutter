@@ -56,34 +56,39 @@ String dayReport(ReportData d, DateTime day, {String? petId, bool full = false})
 
   final memberNames = {for (final m in d.members) m.id: m.name};
   if (!full) {
+    // What each pet's home tile shows, as of the end of that day (or now, for today),
+    // with clock times instead of "2 hours ago", since the message is read later.
+    final asOf = end < nowMs() ? end - 1 : nowMs();
+    String when(int t) => t >= start ? formatTime(t) : DateFormat('MMM d, h:mm a').format(DateTime.fromMillisecondsSinceEpoch(t));
+    T? newest<T>(Iterable<T> xs, int Function(T) t) => xs.isEmpty ? null : xs.reduce((a, b) => t(a) >= t(b) ? a : b);
     for (final pet in pets) {
-      final meals = d.meals.where((m) => m.petId == pet.id && inDay(m.timestamp)).toList();
-      final feedings = meals.map((m) => m.feedingId ?? m.id).toSet().length;
-      final last = meals.isEmpty ? null : meals.reduce((a, b) => a.timestamp > b.timestamp ? a : b);
+      final last = newest(d.meals.where((m) => m.petId == pet.id && m.timestamp <= asOf), (m) => m.timestamp);
+      final presence = newest(d.presence.where((p) => p.petId == pet.id && p.timestamp <= asOf), (p) => p.timestamp);
+      final walk = newest(d.walks.where((w) => w.petId == pet.id && w.timestamp <= asOf), (w) => w.timestamp);
       final counts = <HealthType, int>{};
       for (final h in d.health.where((h) => h.petId == pet.id && inDay(h.timestamp))) {
         final t = HealthType.from(h.type);
         counts[t] = (counts[t] ?? 0) + h.count;
       }
       final sorted = counts.entries.toList()..sort((a, b) => a.key.index.compareTo(b.key.index));
-      final walks = d.walks.where((w) => w.petId == pet.id && inDay(w.timestamp)).toList();
-      final meds = d.meds.where((m) => m.petId == pet.id && inDay(m.timestamp)).toList()..sort((a, b) => a.timestamp.compareTo(b.timestamp));
       out.add('');
       if (petId == null) out.add(pet.name.toUpperCase());
       out.add(
         last == null
-            ? '🍽️ Not fed yet'
-            : '🍽️ Fed ${plural(feedings, 'time')} · last ${formatTime(last.timestamp)}${memberNames[last.memberId] != null ? ' by ${memberNames[last.memberId]}' : ''}',
+            ? '🍽️ No meals logged yet'
+            : '🍽️ Fed ${when(last.timestamp)}'
+                  '${memberNames[last.memberId] != null ? ' by ${memberNames[last.memberId]}' : ''}'
+                  '${last.quartersEaten >= 0 ? ' · ${eatenLabel(last.quartersEaten)}' : ''}',
       );
-      if (walks.isNotEmpty) {
+      if (pet.outdoor) {
         out.add(
-          '🦮 Walked ${plural(walks.length, 'time')} · ${walkSummary(walks.fold(0, (a, w) => a + w.minutes), walks.fold(0, (a, w) => a + w.meters))}',
+          presence == null
+              ? 'No arrivals logged yet'
+              : (presence.arrived ? '🏠 Here since ${when(presence.timestamp)}' : '🌳 Away since ${when(presence.timestamp)}'),
         );
       }
-      out.add(sorted.isEmpty ? 'No health notes' : sorted.map((e) => '${e.key.emoji} ${e.key.label} ×${e.value}').join('   '));
-      for (final m in meds) {
-        out.add('${m.label} · ${formatTime(m.timestamp)}${memberNames[m.memberId] != null ? ' by ${memberNames[m.memberId]}' : ''}');
-      }
+      if (pet.walks) out.add(walk == null ? '🦮 No walks logged yet' : '🦮 Walked ${when(walk.timestamp + walk.minutes * 60000)}');
+      if (sorted.isNotEmpty) out.add('Today: ${sorted.map((e) => '${e.key.emoji}×${e.value}').join('  ')}');
     }
     return _plain(out.join('\n'));
   }

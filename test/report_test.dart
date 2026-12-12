@@ -53,11 +53,11 @@ void main() {
     expect(dayReport(data, DateTime(2026, 12, 13), full: true), contains('Nothing logged.'));
   });
 
-  test('the summary is the Today card: feedings, last fed and by whom, and counts', () {
+  test('the summary is what the home tiles show, with clock times', () {
     final r = dayReport(data, DateTime(2026, 12, 12));
-    expect(r, contains('FRANKIE\n🍽️ Fed 1 time · last 7:00 AM by Erik\nNo health notes'));
-    expect(r, contains('FELIX\n🍽️ Not fed yet\n🤢 Vomit ×1'));
+    expect(r, contains('FRANKIE\n🍽️ Fed 7:00 AM by Erik · ate ¾\n🏠 Here since 6:57 AM'));
+    expect(r, contains('FELIX\n🍽️ No meals logged yet\nToday: 🤢×1'));
     expect(r, isNot(contains('STATIONS')));
-    expect(dayReport(data, DateTime(2026, 12, 12), petId: 'x').split('\n').skip(1).join('\n'), '\n🍽️ Not fed yet\n🤢 Vomit ×1');
+    expect(dayReport(data, DateTime(2026, 12, 12), petId: 'x').split('\n').skip(1).join('\n'), '\n🍽️ No meals logged yet\nToday: 🤢×1');
   });
 }

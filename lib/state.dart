@@ -209,7 +209,8 @@ class Store {
     final meals = _list(mealsProvider);
     lastMealResults.forEach((id, r) {
       final m = meals.where((m) => m.id == id).firstOrNull;
-      if (m != null) _put(Col.meals, m.withResult(r.$1, r.$2));
+      // Checking the last bowl while feeding means it was picked up then, if not before.
+      if (m != null) _put(Col.meals, m.withResult(r.$1, r.$2, pickedUpAt: m.pickedUpAt ?? timestamp));
     });
     final feedingId = newId();
     for (final d in meds) {
@@ -299,10 +300,11 @@ class Store {
     bool topOff = false,
     Map<FoodType, String> foodIds = const {},
     Set<String> stationIds = const {},
+    int? at,
   }) {
     final meals = _list(mealsProvider).where((m) => m.petId == petId && m.foodId != null).toList()..sort((a, b) => b.timestamp.compareTo(a.timestamp));
     final feedingId = newId();
-    final time = nowMs();
+    final time = at ?? nowMs();
     final me = ref.read(currentMemberIdProvider);
     final saved = [
       for (final t in types)
@@ -321,6 +323,31 @@ class Store {
     }
     _feedAtStations(saved, stationIds);
     return (saved, _autoArrive(petId, time, me));
+  }
+
+  /// Picks up a pet's bowls at [at]: [eaten] is how much of each was eaten, by food
+  /// type. A station bowl filled by the same feeding is picked up too.
+  void pickUp(String petId, int at, Map<FoodType, int> eaten) {
+    final bowls = bowlsDown(_list(mealsProvider).where((m) => m.petId == petId), at);
+    final feedings = <String>{};
+    bowls.forEach((type, bowl) {
+      for (final (i, m) in bowl.indexed) {
+        // How much was eaten goes on the first serving; top-offs just close.
+        final q = i == 0 ? (eaten[type] ?? m.quartersEaten) : m.quartersEaten;
+        _put(Col.meals, m.withResult(q, m.liked, pickedUpAt: at));
+        if (m.feedingId != null) feedings.add(m.feedingId!);
+      }
+    });
+    final me = ref.read(currentMemberIdProvider);
+    for (final s in _list(stationsProvider)) {
+      final fill = lastFill(s.id, at);
+      if (fill.isEmpty || !feedings.contains(fill.first.feedingId)) continue;
+      for (final f in fill) {
+        final q = eaten[FoodType.from(f.foodType)];
+        if (q != null) _put(Col.stationFeedings, f.withQuarters(q));
+      }
+      _put(Col.stationFeedings, StationFeeding(stationId: s.id, feedingId: newId(), foodType: StationFeeding.cleared, memberId: me, timestamp: at));
+    }
   }
 
   /// The stations this pet was fed at last time, to check them again by default.
@@ -351,7 +378,18 @@ class Store {
 
   /// Changes the time, pet or notes of an entry. A feeding moves together: all its
   /// servings and any meds given in it.
-  void editEntry(String col, Record r, {int? time, String? petId, String? notes}) {
+  /// For a meal, [pickedUpAt] and [quartersEaten] change too (pass [clearPickedUp] to put
+  /// the bowl back down).
+  void editEntry(
+    String col,
+    Record r, {
+    int? time,
+    String? petId,
+    String? notes,
+    int? pickedUpAt,
+    bool clearPickedUp = false,
+    int? quartersEaten,
+  }) {
     Json change(Record x) {
       final m = x.toMap();
       if (time != null && m.containsKey('timestamp')) m['timestamp'] = time;
@@ -361,20 +399,34 @@ class Store {
 
     final map = change(r);
     if (notes != null && map.containsKey('notes')) map['notes'] = notes;
+    if (col == Col.meals) {
+      if (clearPickedUp) {
+        map['pickedUpAt'] = null;
+      } else if (pickedUpAt != null) {
+        map['pickedUpAt'] = pickedUpAt;
+      }
+      if (quartersEaten != null) map['quartersEaten'] = quartersEaten;
+    }
     _repo.saveMap(_hid, col, r.id, map);
     final feedingId = r.toMap()['feedingId'] as String?;
-    if (feedingId != null && (col == Col.meals || col == Col.meds) && (time != null || petId != null)) {
+    final moves = col == Col.meals || col == Col.meds || col == Col.stationFeedings;
+    if (feedingId != null && moves && (time != null || petId != null)) {
       for (final m in _list(mealsProvider).where((m) => m.feedingId == feedingId && m.id != r.id)) {
-        _repo.saveMap(_hid, Col.meals, m.id, change(m));
+        final c = change(m);
+        // A bowl picked up at the same time moves with the rest of the meal.
+        if (col == Col.meals && pickedUpAt != null && m.pickedUpAt != null && m.pickedUpAt == r.toMap()['pickedUpAt']) {
+          c['pickedUpAt'] = pickedUpAt;
+        }
+        _repo.saveMap(_hid, Col.meals, m.id, c);
       }
       for (final d in _list(medsProvider).where((d) => d.feedingId == feedingId && d.id != r.id)) {
         _repo.saveMap(_hid, Col.meds, d.id, change(d));
       }
       final petBefore = r.toMap()['petId'];
-      for (final f in _list(stationFeedingsProvider).where((f) => f.feedingId == feedingId)) {
+      for (final f in _list(stationFeedingsProvider).where((f) => f.feedingId == feedingId && f.id != r.id)) {
         _repo.saveMap(_hid, Col.stationFeedings, f.id, change(f));
       }
-      for (final v in _list(stationVisitsProvider).where((v) => v.feedingId == feedingId && v.petId == petBefore)) {
+      for (final v in _list(stationVisitsProvider).where((v) => petBefore != null && v.feedingId == feedingId && v.petId == petBefore)) {
         _repo.saveMap(_hid, Col.stationVisits, v.id, change(v));
       }
     }
@@ -429,9 +481,22 @@ class Store {
   }
 
   /// All the bowls at these stations were picked up: the next fill starts from empty.
-  List<StationFeeding> clearStations(Iterable<String> stationIds, {int? time}) {
+  /// [eaten] is how much of each serving in the bowl was eaten, by serving id. A pet's
+  /// meal that filled the bowl is marked picked up too.
+  List<StationFeeding> clearStations(Iterable<String> stationIds, {int? time, Map<String, int> eaten = const {}}) {
     final me = ref.read(currentMemberIdProvider);
     final at = time ?? nowMs();
+    final meals = _list(mealsProvider);
+    for (final id in stationIds) {
+      final fill = lastFill(id, at);
+      for (final f in fill) {
+        final q = eaten[f.id];
+        if (q != null) _put(Col.stationFeedings, f.withQuarters(q));
+        for (final m in meals.where((m) => m.feedingId == f.feedingId && m.foodType == f.foodType && m.pickedUpAt == null)) {
+          _put(Col.meals, m.withResult(q ?? m.quartersEaten, m.liked, pickedUpAt: at));
+        }
+      }
+    }
     final saved = [
       for (final id in stationIds) StationFeeding(stationId: id, feedingId: newId(), foodType: StationFeeding.cleared, memberId: me, timestamp: at),
     ];

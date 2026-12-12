@@ -381,3 +381,19 @@ class _StationChecksState extends State<StationChecks> {
     ],
   );
 }
+
+/// How much was left in a bowl when it was picked up. Stores how much was eaten.
+class LeftChips extends StatelessWidget {
+  const LeftChips({super.key, required this.eaten, required this.onChanged});
+  final int eaten;
+  final ValueChanged<int> onChanged;
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 6,
+    runSpacing: 4,
+    children: [
+      for (final (q, label) in const [(4, 'Empty'), (3, '¼ left'), (2, '½ left'), (1, '¾ left'), (0, 'Untouched')])
+        ChoiceChip(label: Text(label), selected: eaten == q, onSelected: (_) => onChanged(q)),
+    ],
+  );
+}

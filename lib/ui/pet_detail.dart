@@ -81,6 +81,17 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
           notes: m.notes,
           who: names[m.memberId],
         ),
+      for (final m in meals.where((m) => m.pickedUpAt != null && !m.topOff))
+        _Entry(
+          m.pickedUpAt!,
+          '🥣 Picked up ${FoodType.from(m.foodType).label.toLowerCase()} bowl',
+          Col.meals,
+          m,
+          detail: [
+            if (m.quartersEaten >= 0) eatenLabel(m.quartersEaten).capitalized,
+            'put down ${formatTime(m.timestamp)}',
+          ].join(' · '),
+        ),
       for (final h in health)
         _Entry(
           h.timestamp,

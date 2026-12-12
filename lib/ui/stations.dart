@@ -8,6 +8,7 @@ import '../data/models.dart';
 import '../state.dart';
 import '../util/format.dart';
 import 'feed.dart';
+import 'quick.dart';
 import 'widgets.dart';
 
 /// "🐾 Felix 👍" or "🦝 Raccoon".
@@ -194,7 +195,7 @@ class StationScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 8),
           OutlinedButton.icon(
-            onPressed: fills.isEmpty || fills.first.first.isCleared ? null : () => clearStationsWithUndo(context, ref, [station]),
+            onPressed: fills.isEmpty || fills.first.first.isCleared ? null : () => showStationPickUp(context, ref, [station]),
             icon: const Icon(Icons.cleaning_services_outlined),
             label: const Text('Picked up the bowls'),
           ),
@@ -209,6 +210,7 @@ class StationScreen extends ConsumerWidget {
                 child: ListTile(
                   leading: const Text('🧹', style: TextStyle(fontSize: 22)),
                   title: Text('Bowls picked up · ${formatDateTime(fill.first.timestamp)}'),
+                  onTap: () => editEntry(context, ref, Col.stationFeedings, fill.first),
                   subtitle: memberNames[fill.first.memberId] == null ? null : Text('By ${memberNames[fill.first.memberId]}'),
                   trailing: IconButton(tooltip: 'Delete', icon: const Icon(Icons.delete_outline), onPressed: () => store.deleteStationFeeding(fill.first)),
                 ),
@@ -236,6 +238,11 @@ class StationScreen extends ConsumerWidget {
                                   Text('Filled by ${memberNames[fill.first.memberId]}', style: Theme.of(context).textTheme.bodySmall),
                               ],
                             ),
+                          ),
+                          IconButton(
+                            tooltip: 'Change time or notes',
+                            icon: const Icon(Icons.edit_outlined),
+                            onPressed: () => editEntry(context, ref, Col.stationFeedings, fill.first),
                           ),
                           IconButton(
                             tooltip: 'Delete fill',
@@ -275,6 +282,11 @@ class StationScreen extends ConsumerWidget {
                                       ),
                                     ),
                                     IconButton(
+                                      tooltip: 'Change time',
+                                      icon: const Icon(Icons.edit_outlined, size: 20),
+                                      onPressed: () => editEntry(context, ref, Col.stationVisits, v),
+                                    ),
+                                    IconButton(
                                       tooltip: 'Delete visit',
                                       icon: const Icon(Icons.delete_outline, size: 20),
                                       onPressed: () async {
@@ -297,18 +309,63 @@ class StationScreen extends ConsumerWidget {
   }
 }
 
-/// Marks the bowls at [stations] picked up, with Undo.
-void clearStationsWithUndo(BuildContext context, WidgetRef ref, List<Station> stations) {
+/// Picking up the bowls at one or more stations: when, and how much was left in each.
+Future<void> showStationPickUp(BuildContext context, WidgetRef ref, List<Station> stations) async {
   final store = ref.read(storeProvider);
-  final saved = store.clearStations(stations.map((s) => s.id));
-  final messenger = ScaffoldMessenger.of(context);
-  messenger.hideCurrentSnackBar();
-  messenger.showSnackBar(
-    SnackBar(
-      content: Text(stations.length == 1 ? '${stations.first.name}: bowls picked up' : 'All stations: bowls picked up'),
-      action: SnackBarAction(label: 'Undo', onPressed: () => store.undo(Col.stationFeedings, saved.map((f) => f.id))),
+  final foods = {for (final f in ref.read(foodsProvider).value ?? const <Food>[]) f.id: f};
+  int? when;
+  final eaten = <String, int>{};
+  ScaffoldMessenger.of(context).hideCurrentSnackBar();
+  final saved = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (c) => StatefulBuilder(
+      builder: (c, setLocal) {
+        final at = when ?? nowMs();
+        final down = [for (final st in stations) (st, store.lastFill(st.id, at))].where((e) => e.$2.isNotEmpty).toList();
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 12,
+            children: [
+              Text(stations.length == 1 ? 'Picked up at ${stations.first.name}' : 'Picked up all the bowls', style: Theme.of(c).textTheme.titleLarge),
+              Labeled('When', DateTimeField(value: when, onChanged: (v) => setLocal(() => when = v))),
+              if (down.isEmpty) const Text('No food was down at that time.'),
+              for (final (st, fill) in down) ...[
+                if (stations.length > 1) Text(st.name, style: Theme.of(c).textTheme.titleMedium),
+                Text('Put down ${formatDateTime(fill.first.timestamp)}', style: Theme.of(c).textTheme.bodySmall),
+                for (final f in fill)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 4,
+                    children: [
+                      Text('${FoodType.from(f.foodType).label} · ${foods[f.foodId]?.description ?? 'Food'}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                      LeftChips(eaten: eaten[f.id] ?? f.quartersEaten, onChanged: (q) => setLocal(() => eaten[f.id] = q)),
+                    ],
+                  ),
+              ],
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                spacing: 8,
+                children: [
+                  TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+                  FilledButton(onPressed: down.isEmpty ? null : () => Navigator.pop(c, true), child: const Text('Save')),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
     ),
   );
+  if (saved != true || !context.mounted) return;
+  final at = when ?? nowMs();
+  final ids = stations.where((st) => store.lastFill(st.id, at).isNotEmpty).map((st) => st.id);
+  store.clearStations(ids, time: at, eaten: eaten);
+  showMessage(context, '🧹 Picked up at ${formatTime(at)}. Tap it on the station to change.');
 }
 
 /// Tap the pets and other animals seen eating, with a 👍 for pets who went for it.

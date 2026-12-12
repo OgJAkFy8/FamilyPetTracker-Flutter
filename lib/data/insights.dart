@@ -97,3 +97,22 @@ bool alreadyHere(Iterable<PresenceEvent> events, int feedTime) {
   final last = before.firstOrNull;
   return last != null && last.arrived && feedTime - last.timestamp <= 2 * 3600 * 1000;
 }
+
+/// The bowls a pet has down at [at], one per food type (treats aside): the newest
+/// fresh serving that hasn't been picked up, and any top-offs since, oldest first.
+/// Servings over four days old don't count.
+Map<FoodType, List<Meal>> bowlsDown(Iterable<Meal> petMeals, int at) {
+  final bowls = <FoodType, List<Meal>>{};
+  for (final type in [FoodType.wet, FoodType.dry]) {
+    final recent = petMeals.where((m) => m.foodType == type.key && m.timestamp <= at && m.timestamp > at - 4 * 24 * 3600 * 1000).toList()
+      ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    final bowl = <Meal>[];
+    for (final m in recent) {
+      if (m.pickedUpAt != null && m.pickedUpAt! <= at) break;
+      bowl.add(m);
+      if (!m.topOff) break;
+    }
+    if (bowl.isNotEmpty) bowls[type] = bowl.reversed.toList();
+  }
+  return bowls;
+}

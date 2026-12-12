@@ -35,4 +35,21 @@ void main() {
     final scores = foodScores('f', [meal], sm, [food]);
     expect(scores.single.timesServed, 1);
   });
+
+  test('bowls down: the newest fresh serving plus top-offs, until picked up', () {
+    final wet = Meal(petId: 'f', foodType: 'WET', timestamp: ms(7));
+    final dry = Meal(petId: 'f', foodType: 'DRY', timestamp: ms(7));
+    final top = Meal(petId: 'f', foodType: 'DRY', topOff: true, timestamp: ms(12));
+    final oldDry = Meal(petId: 'f', foodType: 'DRY', timestamp: ms(6));
+    var bowls = bowlsDown([oldDry, wet, dry, top], ms(13));
+    expect(bowls[FoodType.wet], [wet]);
+    expect(bowls[FoodType.dry], [dry, top]);
+    // Before the top-off, only the fresh dry was down.
+    expect(bowlsDown([oldDry, wet, dry, top], ms(8))[FoodType.dry], [dry]);
+    // Wet picked up at 9: nothing wet down at 13, but still down at 8.
+    final picked = wet.withResult(4, false, pickedUpAt: ms(9));
+    bowls = bowlsDown([picked, dry, top], ms(13));
+    expect(bowls.containsKey(FoodType.wet), isFalse);
+    expect(bowlsDown([picked], ms(8))[FoodType.wet], [picked]);
+  });
 }

@@ -109,6 +109,9 @@ class Meal implements Record {
 
   /// Added to a bowl that was already down, rather than a fresh bowl.
   final bool topOff;
+
+  /// When the bowl was picked up; null while it's still down.
+  final int? pickedUpAt;
   final bool liked;
   final String notes, foodType;
   Meal({
@@ -125,6 +128,7 @@ class Meal implements Record {
     int? timestamp,
     this.foodType = 'DRY',
     this.feedingId,
+    this.pickedUpAt,
   }) : id = id ?? newId(),
        timestamp = timestamp ?? nowMs();
   factory Meal.fromDoc(String id, Json d) => Meal(
@@ -134,6 +138,7 @@ class Meal implements Record {
     quartersEaten: _i(d, 'quartersEaten', notChecked),
     portion: _i(d, 'portion', 4),
     topOff: _b(d, 'topOff'),
+    pickedUpAt: (d['pickedUpAt'] as num?)?.toInt(),
     liked: _b(d, 'liked'),
     photoPath: _sn(d, 'photoPath'),
     memberId: _sn(d, 'memberId'),
@@ -149,6 +154,7 @@ class Meal implements Record {
     'quartersEaten': quartersEaten,
     'portion': portion,
     'topOff': topOff,
+    'pickedUpAt': pickedUpAt,
     'liked': liked,
     'photoPath': photoPath,
     'memberId': memberId,
@@ -157,7 +163,7 @@ class Meal implements Record {
     'foodType': foodType,
     'feedingId': feedingId,
   };
-  Meal withResult(int quarters, bool liked) => Meal(
+  Meal withResult(int quarters, bool liked, {int? pickedUpAt}) => Meal(
     id: id,
     petId: petId,
     foodId: foodId,
@@ -171,6 +177,7 @@ class Meal implements Record {
     timestamp: timestamp,
     foodType: foodType,
     feedingId: feedingId,
+    pickedUpAt: pickedUpAt ?? this.pickedUpAt,
   );
 }
 

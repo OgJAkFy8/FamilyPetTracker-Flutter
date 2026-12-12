@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/insights.dart';
 import '../data/models.dart';
 import '../data/reminder_logic.dart';
 import '../state.dart';
@@ -129,6 +130,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     lastMeal: newest(meals.where((m) => m.petId == pet.id), (m) => m.timestamp),
                     lastPresence: newest(presence.where((p) => p.petId == pet.id), (p) => p.timestamp),
                     lastWalk: newest(walks.where((w) => w.petId == pet.id), (w) => w.timestamp),
+                    bowlSince: bowlsDown(meals.where((m) => m.petId == pet.id), now).values.map((b) => b.first.timestamp).fold<int?>(
+                      null,
+                      (a, t) => a == null || t < a ? t : a,
+                    ),
                     healthToday: health.where((h) => h.petId == pet.id && h.timestamp >= startOfToday).toList(),
                     // Fed recently: a meal, or seen eating at a feeding station.
                     recentlyFed:
@@ -144,7 +149,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       const Expanded(child: SectionLabel('Feeding stations')),
                       if (stations.length > 1)
                         TextButton.icon(
-                          onPressed: () => clearStationsWithUndo(context, ref, stations),
+                          onPressed: () => showStationPickUp(context, ref, stations),
                           icon: const Icon(Icons.cleaning_services_outlined, size: 18),
                           label: const Text('Picked up all'),
                         ),
@@ -199,6 +204,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     Meal? lastMeal,
     PresenceEvent? lastPresence,
     Walk? lastWalk,
+    int? bowlSince,
     required List<HealthEvent> healthToday,
     required bool recentlyFed,
     required Map<String, String> names,
@@ -235,6 +241,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 '${names[lastMeal.memberId] != null ? ' by ${names[lastMeal.memberId]}' : ''}'
                                 '${lastMeal.quartersEaten >= 0 ? ' · ${eatenLabel(lastMeal.quartersEaten)}' : ''}',
                     ),
+                    if (bowlSince != null) Text('🥣 Bowl down since ${formatTime(bowlSince)}'),
                     if (pet.outdoor) Text(presenceLine(lastPresence, now)),
                     if (pet.walks)
                       Text(lastWalk == null ? '🦮 No walks logged yet' : '🦮 Walked ${relativeTime(lastWalk.timestamp + lastWalk.minutes * 60000, now)}'),

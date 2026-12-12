@@ -9,13 +9,15 @@ import 'package:pettracker/data/models.dart';
 void main() {
   test('barcode lookup fills name, brand, flavor and size', () async {
     final client = MockClient((req) async {
+      if (!req.url.host.contains('openpetfoodfacts')) return http.Response('{}', 404);
       expect(req.url.path, '/api/v2/product/017800149389.json');
       return http.Response(
-          jsonEncode({
-            'status': 1,
-            'product': {'product_name': 'Friskies Pate Salmon Dinner', 'brands': 'Friskies,Purina', 'quantity': '5.5 oz'}
-          }),
-          200);
+        jsonEncode({
+          'status': 1,
+          'product': {'product_name': 'Friskies Pate Salmon Dinner', 'brands': 'Friskies,Purina', 'quantity': '5.5 oz'},
+        }),
+        200,
+      );
     });
     final info = await lookUpBarcode('017800149389', client: client);
     expect(info!.brand, 'Friskies');
@@ -24,17 +26,46 @@ void main() {
     expect(info.size, '5.5 oz');
   });
 
-  test('falls back to the second database, and gives up quietly', () async {
-    var calls = 0;
+  test('tries the 13-digit form and the US catalog when the pet database has nothing', () async {
+    final asked = <String>[];
     final client = MockClient((req) async {
-      calls++;
-      if (req.url.host.contains('openpetfoodfacts')) return http.Response(jsonEncode({'status': 0}), 200);
-      return http.Response(jsonEncode({'status': 1, 'product': {'product_name': 'Dog Biscuits', 'brands': 'Milk-Bone'}}), 200);
+      asked.add('${req.url.host} ${req.url.query}${req.url.path}');
+      if (req.url.host == 'api.upcitemdb.com' && req.url.queryParameters['upc'] == '0050000123456') {
+        return http.Response(
+          jsonEncode({
+            'items': [
+              {'title': 'Purina Friskies Pate Wet Cat Food, Salmon Dinner - (24) 5.5 oz. Cans', 'brand': 'Friskies'},
+            ],
+          }),
+          200,
+        );
+      }
+      if (req.url.host == 'api.upcitemdb.com') return http.Response(jsonEncode({'items': []}), 200);
+      return http.Response(jsonEncode({'status': 0}), 200);
     });
-    expect((await lookUpBarcode('1', client: client))!.name, 'Dog Biscuits');
-    expect(calls, 2);
+    final info = await lookUpBarcode('050000123456', client: client);
+    expect(info!.brand, 'Friskies');
+    expect(info.name, 'Pate');
+    expect(info.flavor, 'Salmon Dinner');
+    expect(info.size, '5.5 oz');
+    expect(info.source, 'upcitemdb.com');
+    expect(asked.where((a) => a.contains('openpetfoodfacts')).length, 2); // both forms tried first
+  });
+
+  test('gives up quietly with no signal', () async {
     final offline = MockClient((_) async => throw Exception('no signal'));
     expect(await lookUpBarcode('1', client: offline), isNull);
+  });
+
+  test('catalog titles', () {
+    final a = parseTitle('Fancy Feast Gravy Lovers Chicken Feast in Roasted Chicken Flavor Gravy 3 oz', brand: 'Fancy Feast');
+    expect(a.name, 'Gravy Lovers');
+    expect(a.size, '3 oz');
+    final b = parseTitle("Hill's Science Diet Adult Indoor Dry Cat Food, Chicken Recipe, 15.5 lb. Bag", brand: "Hill's Science Diet");
+    expect(b.name, 'Indoor');
+    expect(b.flavor, 'Chicken');
+    expect(b.size, '15.5 lb');
+    expect(barcodeVariants('012345678905'), ['012345678905', '0012345678905']);
   });
 
   test('flavor split', () {

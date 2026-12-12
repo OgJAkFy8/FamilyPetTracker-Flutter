@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
 import '../state.dart';
+import 'foods.dart';
 import 'pet_edit.dart';
 import 'sign_in.dart';
 import 'stations.dart';
@@ -97,7 +98,17 @@ class SettingsScreen extends ConsumerWidget {
           if (isHead)
             TextButton.icon(onPressed: () => open(const StationEditScreen()), icon: const Icon(Icons.add), label: const Text('Add feeding station')),
           const SizedBox(height: 16),
-          const SectionLabel('Family'),
+          const SectionLabel('Foods'),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Text('🥫', style: TextStyle(fontSize: 24)),
+          title: const Text('Foods'),
+          subtitle: const Text('Scan to add; fix names, flavors and sizes'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => open(const FoodsScreen()),
+        ),
+        const SizedBox(height: 16),
+        const SectionLabel('Family'),
           for (final m in members)
             ListTile(
               contentPadding: EdgeInsets.zero,

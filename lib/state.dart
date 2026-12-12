@@ -249,7 +249,7 @@ class Store {
 
   /// One tap: serve [types] (or top off the dry), using the food last served of each type.
   /// Returns what was saved, so it can be undone.
-  List<Meal> quickFeed(String petId, List<FoodType> types, {bool topOff = false}) {
+  List<Meal> quickFeed(String petId, List<FoodType> types, {bool topOff = false, Map<FoodType, String> foodIds = const {}}) {
     final meals = _list(mealsProvider).where((m) => m.petId == petId && m.foodId != null).toList()
       ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
     final feedingId = newId();
@@ -259,7 +259,7 @@ class Store {
       for (final t in types)
         Meal(
           petId: petId,
-          foodId: meals.where((m) => m.foodType == t.key).firstOrNull?.foodId,
+          foodId: foodIds[t] ?? meals.where((m) => m.foodType == t.key).firstOrNull?.foodId,
           foodType: t.key,
           topOff: topOff,
           memberId: me,
@@ -299,6 +299,8 @@ class Store {
       }
     }
   }
+
+  void saveFood(Food f) => _put(Col.foods, f);
 
   void deleteMeal(Meal m) {
     _del(Col.meals, m.id);

@@ -85,7 +85,7 @@ class ServingCard extends StatelessWidget {
           onPressed: () async {
             final code = await scanBarcode(context);
             if (code == null || !context.mounted) return;
-            final known = foods.where((f) => f.barcode == code).firstOrNull;
+            final known = foods.where((f) => barcodeVariants(code).contains(f.barcode)).firstOrNull;
             if (known != null) {
               update(() => form.select(known));
               showMessage(context, 'Found ${known.name}');

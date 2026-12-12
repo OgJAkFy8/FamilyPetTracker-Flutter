@@ -9,6 +9,7 @@ import '../data/models.dart';
 import '../state.dart';
 import '../util/format.dart';
 import 'feed.dart';
+import 'foods.dart';
 import 'health.dart';
 import 'walk.dart';
 import 'widgets.dart';
@@ -122,6 +123,7 @@ Future<void> showFeedSheet(BuildContext context, WidgetRef ref, Pet pet) async {
             FilledButton.tonal(onPressed: () => Navigator.pop(c, 1), child: const Text('🥣  Dry')),
             FilledButton.tonal(onPressed: () => Navigator.pop(c, 2), child: const Text('🥫  Wet')),
             OutlinedButton(onPressed: () => Navigator.pop(c, 3), child: const Text('➕  Top off the dry bowl')),
+          OutlinedButton.icon(onPressed: () => Navigator.pop(c, 5), icon: const Icon(Icons.qr_code_scanner), label: const Text('Scan a new food')),
             TextButton(onPressed: () => Navigator.pop(c, 4), child: const Text('More options (food, meds, last meal)')),
           ],
         ),
@@ -131,6 +133,14 @@ Future<void> showFeedSheet(BuildContext context, WidgetRef ref, Pet pet) async {
   if (choice == null || !context.mounted) return;
   if (choice == 4) {
     Navigator.push(context, MaterialPageRoute(builder: (_) => FeedScreen(petId: pet.id)));
+    return;
+  }
+  if (choice == 5) {
+    final picked = await scanAndConfirmFood(context, ref);
+    if (picked == null || !context.mounted) return;
+    final (food, type) = picked;
+    final saved = store.quickFeed(pet.id, [type], foodIds: {type: food.id});
+    showLogged(context, ref, '🍽️ ${food.name}', Col.meals, saved);
     return;
   }
   final (types, topOff, label) = switch (choice) {

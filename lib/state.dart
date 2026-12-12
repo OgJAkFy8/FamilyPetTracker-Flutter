@@ -8,6 +8,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'data/insights.dart';
 import 'data/models.dart';
 import 'data/repo.dart';
 
@@ -43,9 +44,11 @@ final currentMemberIdProvider = _stringPref('currentMemberId');
 final fedWindowHoursProvider = NotifierProvider(() => _PrefNotifier<int>('fedWindowHours', (p, k) => p.getInt(k) ?? 3, (p, k, v) => p.setInt(k, v)));
 
 /// Basic shows one-tap buttons; Advanced adds foods, portions and how much was eaten.
-final advancedModeProvider = NotifierProvider(
-  () => _PrefNotifier<bool>('advancedMode', (p, k) => p.getBool(k) ?? false, (p, k, v) => p.setBool(k, v)),
-);
+final advancedModeProvider = NotifierProvider(() => _PrefNotifier<bool>('advancedMode', (p, k) => p.getBool(k) ?? false, (p, k, v) => p.setBool(k, v)));
+
+/// Feeding an outdoor pet logs its arrival this many minutes earlier, unless it was
+/// already marked as here. 0 turns it off.
+final arrivalLeadMinutesProvider = NotifierProvider(() => _PrefNotifier<int>('arrivalLeadMinutes', (p, k) => p.getInt(k) ?? 3, (p, k, v) => p.setInt(k, v)));
 
 final householdProvider = StreamProvider<Household?>((ref) {
   final hid = ref.watch(householdIdProvider);
@@ -185,17 +188,15 @@ class Store {
       size: existing.size.isEmpty ? s.size : existing.size,
       barcode: existing.barcode ?? s.barcode,
     );
-    if (updated.brand != existing.brand ||
-        updated.flavor != existing.flavor ||
-        updated.size != existing.size ||
-        updated.barcode != existing.barcode) {
+    if (updated.brand != existing.brand || updated.flavor != existing.flavor || updated.size != existing.size || updated.barcode != existing.barcode) {
       _put(Col.foods, updated);
     }
     return existing.id;
   }
 
   /// Saves how much of the last meal was eaten, and what was served now, all at [timestamp].
-  void logFeeding({
+  /// Returns the arrival logged for an outdoor pet, if one was.
+  PresenceEvent? logFeeding({
     required String petId,
     required Map<String, (int, bool)> lastMealResults,
     required List<Serving> servings,
@@ -203,6 +204,7 @@ class Store {
     required String notes,
     required int timestamp,
     List<MedDose> meds = const [],
+    Set<String> stationIds = const {},
   }) {
     final meals = _list(mealsProvider);
     lastMealResults.forEach((id, r) {
@@ -226,9 +228,8 @@ class Store {
         ),
       );
     }
-    for (final s in servings) {
-      _put(
-        Col.meals,
+    final saved = [
+      for (final s in servings)
         Meal(
           petId: petId,
           foodId: _resolveFood(s),
@@ -243,15 +244,63 @@ class Store {
           foodType: s.type.key,
           feedingId: feedingId,
         ),
+    ];
+    for (final m in saved) {
+      _put(Col.meals, m);
+    }
+    _feedAtStations(saved, stationIds);
+    return saved.isEmpty ? null : _autoArrive(petId, timestamp, memberId);
+  }
+
+  /// Feeding a pet at stations puts that food in each station's bowl, and records the
+  /// pet eating there. All of it shares the feeding's id, so it moves and goes with it.
+  void _feedAtStations(List<Meal> meals, Set<String> stationIds) {
+    if (meals.isEmpty) return;
+    final first = meals.first;
+    for (final stationId in stationIds) {
+      for (final m in meals) {
+        _put(
+          Col.stationFeedings,
+          StationFeeding(
+            stationId: stationId,
+            feedingId: first.feedingId!,
+            foodId: m.foodId,
+            foodType: m.foodType,
+            memberId: m.memberId,
+            notes: m.topOff ? 'Topped off' : '',
+            timestamp: m.timestamp,
+          ),
+        );
+      }
+      _put(
+        Col.stationVisits,
+        StationVisit(stationId: stationId, feedingId: first.feedingId, petId: first.petId, memberId: first.memberId, timestamp: first.timestamp),
       );
     }
   }
 
+  /// Outdoor pets have to be here to eat: log the arrival a few minutes before the
+  /// feeding, unless the pet was already marked as arriving in the two hours before.
+  PresenceEvent? _autoArrive(String petId, int feedTime, String? memberId) {
+    final lead = ref.read(arrivalLeadMinutesProvider);
+    final pet = _list(petsProvider).where((p) => p.id == petId).firstOrNull;
+    if (lead <= 0 || pet == null || !pet.outdoor) return null;
+    if (alreadyHere(_list(presenceProvider).where((e) => e.petId == petId), feedTime)) return null;
+    final e = PresenceEvent(petId: petId, arrived: true, memberId: memberId, timestamp: feedTime - lead * 60000);
+    _put(Col.presence, e);
+    return e;
+  }
+
   /// One tap: serve [types] (or top off the dry), using the food last served of each type.
-  /// Returns what was saved, so it can be undone.
-  List<Meal> quickFeed(String petId, List<FoodType> types, {bool topOff = false, Map<FoodType, String> foodIds = const {}}) {
-    final meals = _list(mealsProvider).where((m) => m.petId == petId && m.foodId != null).toList()
-      ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+  /// Returns what was saved, and the arrival logged for an outdoor pet, if one was.
+  (List<Meal>, PresenceEvent?) quickFeed(
+    String petId,
+    List<FoodType> types, {
+    bool topOff = false,
+    Map<FoodType, String> foodIds = const {},
+    Set<String> stationIds = const {},
+  }) {
+    final meals = _list(mealsProvider).where((m) => m.petId == petId && m.foodId != null).toList()..sort((a, b) => b.timestamp.compareTo(a.timestamp));
     final feedingId = newId();
     final time = nowMs();
     final me = ref.read(currentMemberIdProvider);
@@ -270,7 +319,31 @@ class Store {
     for (final m in saved) {
       _put(Col.meals, m);
     }
-    return saved;
+    _feedAtStations(saved, stationIds);
+    return (saved, _autoArrive(petId, time, me));
+  }
+
+  /// The stations this pet was fed at last time, to check them again by default.
+  Set<String> lastFeedingStations(String petId) {
+    final fed = {for (final m in _list(mealsProvider).where((m) => m.petId == petId && m.feedingId != null)) m.feedingId!: m.timestamp};
+    final visits = _list(stationVisitsProvider).where((v) => v.petId == petId && fed.containsKey(v.feedingId)).toList();
+    if (visits.isEmpty) return {};
+    final newest = visits.map((v) => fed[v.feedingId]!).reduce((a, b) => a > b ? a : b);
+    final lastMeal = fed.values.reduce((a, b) => a > b ? a : b);
+    // Only if the newest feeding was at a station: a feeding with none checked means none.
+    if (newest != lastMeal) return {};
+    final stations = {for (final s in _list(stationsProvider)) s.id};
+    return {for (final v in visits.where((v) => fed[v.feedingId] == newest)) v.stationId}.intersection(stations);
+  }
+
+  /// Removes a whole feeding: its servings, meds, and what it put in station bowls.
+  void deleteFeeding(String feedingId, String petId) {
+    _repo.deleteAll(_hid, {
+      Col.meals: _list(mealsProvider).where((m) => m.feedingId == feedingId).map((m) => m.id),
+      Col.meds: _list(medsProvider).where((d) => d.feedingId == feedingId).map((d) => d.id),
+      Col.stationFeedings: _list(stationFeedingsProvider).where((f) => f.feedingId == feedingId).map((f) => f.id),
+      Col.stationVisits: _list(stationVisitsProvider).where((v) => v.feedingId == feedingId && v.petId == petId).map((v) => v.id),
+    });
   }
 
   /// Puts back the meals from [quickFeed] or anything else, by removing them.
@@ -296,6 +369,13 @@ class Store {
       }
       for (final d in _list(medsProvider).where((d) => d.feedingId == feedingId && d.id != r.id)) {
         _repo.saveMap(_hid, Col.meds, d.id, change(d));
+      }
+      final petBefore = r.toMap()['petId'];
+      for (final f in _list(stationFeedingsProvider).where((f) => f.feedingId == feedingId)) {
+        _repo.saveMap(_hid, Col.stationFeedings, f.id, change(f));
+      }
+      for (final v in _list(stationVisitsProvider).where((v) => v.feedingId == feedingId && v.petId == petBefore)) {
+        _repo.saveMap(_hid, Col.stationVisits, v.id, change(v));
       }
     }
   }
@@ -343,9 +423,22 @@ class Store {
   List<StationFeeding> lastFill(String stationId, int before) {
     final fills = _list(stationFeedingsProvider).where((f) => f.stationId == stationId && f.timestamp <= before).toList()
       ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
-    if (fills.isEmpty) return const [];
+    if (fills.isEmpty || fills.first.isCleared) return const [];
     final id = fills.first.feedingId;
     return fills.where((f) => f.feedingId == id).toList();
+  }
+
+  /// All the bowls at these stations were picked up: the next fill starts from empty.
+  List<StationFeeding> clearStations(Iterable<String> stationIds, {int? time}) {
+    final me = ref.read(currentMemberIdProvider);
+    final at = time ?? nowMs();
+    final saved = [
+      for (final id in stationIds) StationFeeding(stationId: id, feedingId: newId(), foodType: StationFeeding.cleared, memberId: me, timestamp: at),
+    ];
+    for (final f in saved) {
+      _put(Col.stationFeedings, f);
+    }
+    return saved;
   }
 
   void fillStation({

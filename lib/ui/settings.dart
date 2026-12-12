@@ -66,6 +66,17 @@ class SettingsScreen extends ConsumerWidget {
             subtitle: Text('$hours hour${hours == 1 ? '' : 's'}'),
             trailing: CountStepper(value: hours, onChanged: (v) => ref.read(fedWindowHoursProvider.notifier).set(v.clamp(1, 24))),
           ),
+          Builder(
+            builder: (_) {
+              final lead = ref.watch(arrivalLeadMinutesProvider);
+              return ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Feeding an outdoor pet logs its arrival'),
+                subtitle: Text(lead == 0 ? 'Off' : '$lead minute${lead == 1 ? '' : 's'} before the feeding, unless it already arrived'),
+                trailing: CountStepper(value: lead, onChanged: (v) => ref.read(arrivalLeadMinutesProvider.notifier).set(v.clamp(0, 30))),
+              );
+            },
+          ),
           const SizedBox(height: 16),
           if (!isHead)
             const Card(

@@ -21,6 +21,7 @@ String visitLabel(StationVisit v, Map<String, String> petNames) {
 String stationStatus(List<StationFeeding> fill, Map<String, String> memberNames, int now) {
   if (fill.isEmpty) return 'Not filled yet';
   final who = memberNames[fill.first.memberId];
+  if (fill.first.isCleared) return 'Empty · picked up ${relativeTime(fill.first.timestamp, now)}${who != null ? ' by $who' : ''}';
   return 'Filled ${relativeTime(fill.first.timestamp, now)}${who != null ? ' by $who' : ''}';
 }
 
@@ -123,13 +124,7 @@ class _StationEditScreenState extends ConsumerState<StationEditScreen> {
                     ref
                         .read(storeProvider)
                         .saveStation(
-                          Station(
-                            id: existing?.id,
-                            name: name.text.trim(),
-                            petIds: petIds.join(','),
-                            notes: notes.text.trim(),
-                            createdAt: existing?.createdAt,
-                          ),
+                          Station(id: existing?.id, name: name.text.trim(), petIds: petIds.join(','), notes: notes.text.trim(), createdAt: existing?.createdAt),
                         );
                     Navigator.pop(context);
                   },
@@ -154,8 +149,7 @@ class StationScreen extends ConsumerWidget {
     final memberNames = {for (final m in ref.list(membersProvider)) m.id: m.name};
     final foodNames = {for (final f in ref.list(foodsProvider)) f.id: f.name};
     final fills = fillsOf(stationId, ref.list(stationFeedingsProvider));
-    final visits = ref.list(stationVisitsProvider).where((v) => v.stationId == stationId).toList()
-      ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    final visits = ref.list(stationVisitsProvider).where((v) => v.stationId == stationId).toList()..sort((a, b) => b.timestamp.compareTo(a.timestamp));
     final early = visits.where((v) => v.feedingId == null).toList();
     final usual = station.petIdList.map((id) => petNames[id]).whereType<String>().toList();
     final store = ref.read(storeProvider);
@@ -198,94 +192,123 @@ class StationScreen extends ConsumerWidget {
               ),
             ],
           ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: fills.isEmpty || fills.first.first.isCleared ? null : () => clearStationsWithUndo(context, ref, [station]),
+            icon: const Icon(Icons.cleaning_services_outlined),
+            label: const Text('Picked up the bowls'),
+          ),
           const SizedBox(height: 12),
           if (fills.isEmpty) const EmptyState('🥣', 'Not filled yet', 'Tap "Fill bowl" when you put food down.'),
           if (early.isNotEmpty)
             Text('Seen before any fill: ${early.map((v) => visitLabel(v, petNames)).join(', ')}', style: Theme.of(context).textTheme.bodySmall),
           for (final fill in fills)
-            Card(
-              color: identical(fill, fills.first)
-                  ? Theme.of(context).colorScheme.secondaryContainer
-                  : Theme.of(context).colorScheme.surfaceContainerLow,
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 4,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
+            if (fill.first.isCleared)
+              Card(
+                color: Theme.of(context).colorScheme.surfaceContainerLow,
+                child: ListTile(
+                  leading: const Text('🧹', style: TextStyle(fontSize: 22)),
+                  title: Text('Bowls picked up · ${formatDateTime(fill.first.timestamp)}'),
+                  subtitle: memberNames[fill.first.memberId] == null ? null : Text('By ${memberNames[fill.first.memberId]}'),
+                  trailing: IconButton(tooltip: 'Delete', icon: const Icon(Icons.delete_outline), onPressed: () => store.deleteStationFeeding(fill.first)),
+                ),
+              )
+            else
+              Card(
+                color: identical(fill, fills.first) ? Theme.of(context).colorScheme.secondaryContainer : Theme.of(context).colorScheme.surfaceContainerLow,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 4,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${identical(fill, fills.first) ? 'In the bowl now · ' : ''}${formatDateTime(fill.first.timestamp)}',
+                                  style: Theme.of(context).textTheme.titleSmall,
+                                ),
+                                if (memberNames[fill.first.memberId] != null)
+                                  Text('Filled by ${memberNames[fill.first.memberId]}', style: Theme.of(context).textTheme.bodySmall),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Delete fill',
+                            icon: const Icon(Icons.delete_outline),
+                            onPressed: () async {
+                              if (!await confirmDelete(context, 'this fill')) return;
+                              for (final f in fill) {
+                                store.deleteStationFeeding(f);
+                              }
+                            },
+                          ),
+                        ],
+                      ),
+                      for (final f in fill)
+                        Text(
+                          '${FoodType.from(f.foodType).label}: ${foodNames[f.foodId] ?? 'Food'}'
+                          '${f.quartersEaten == notChecked ? '' : ' · ${quartersLabel(f.quartersEaten)} eaten'}',
+                        ),
+                      if (fill.first.notes.isNotEmpty) Text(fill.first.notes, style: Theme.of(context).textTheme.bodySmall),
+                      Builder(
+                        builder: (_) {
+                          final eaters = visits.where((v) => v.feedingId == fill.first.feedingId).toList();
+                          if (eaters.isEmpty) {
+                            return Text('No one recorded eating yet', style: Theme.of(context).textTheme.bodySmall);
+                          }
+                          return Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                '${identical(fill, fills.first) ? 'In the bowl now · ' : ''}${formatDateTime(fill.first.timestamp)}',
-                                style: Theme.of(context).textTheme.titleSmall,
-                              ),
-                              if (memberNames[fill.first.memberId] != null)
-                                Text('Filled by ${memberNames[fill.first.memberId]}', style: Theme.of(context).textTheme.bodySmall),
-                            ],
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Delete fill',
-                          icon: const Icon(Icons.delete_outline),
-                          onPressed: () async {
-                            if (!await confirmDelete(context, 'this fill')) return;
-                            for (final f in fill) {
-                              store.deleteStationFeeding(f);
-                            }
-                          },
-                        ),
-                      ],
-                    ),
-                    for (final f in fill)
-                      Text(
-                        '${FoodType.from(f.foodType).label}: ${foodNames[f.foodId] ?? 'Food'}'
-                        '${f.quartersEaten == notChecked ? '' : ' · ${quartersLabel(f.quartersEaten)} eaten'}',
-                      ),
-                    if (fill.first.notes.isNotEmpty) Text(fill.first.notes, style: Theme.of(context).textTheme.bodySmall),
-                    Builder(
-                      builder: (_) {
-                        final eaters = visits.where((v) => v.feedingId == fill.first.feedingId).toList();
-                        if (eaters.isEmpty) {
-                          return Text('No one recorded eating yet', style: Theme.of(context).textTheme.bodySmall);
-                        }
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const SectionLabel('Who ate'),
-                            for (final v in eaters)
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      '${visitLabel(v, petNames)} · ${formatDateTime(v.timestamp)}'
-                                      '${memberNames[v.memberId] != null ? ' · seen by ${memberNames[v.memberId]}' : ''}',
+                              const SectionLabel('Who ate'),
+                              for (final v in eaters)
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '${visitLabel(v, petNames)} · ${formatDateTime(v.timestamp)}'
+                                        '${memberNames[v.memberId] != null ? ' · seen by ${memberNames[v.memberId]}' : ''}',
+                                      ),
                                     ),
-                                  ),
-                                  IconButton(
-                                    tooltip: 'Delete visit',
-                                    icon: const Icon(Icons.delete_outline, size: 20),
-                                    onPressed: () async {
-                                      if (await confirmDelete(context, 'this visit')) store.deleteStationVisit(v);
-                                    },
-                                  ),
-                                ],
-                              ),
-                          ],
-                        );
-                      },
-                    ),
-                  ],
+                                    IconButton(
+                                      tooltip: 'Delete visit',
+                                      icon: const Icon(Icons.delete_outline, size: 20),
+                                      onPressed: () async {
+                                        if (await confirmDelete(context, 'this visit')) store.deleteStationVisit(v);
+                                      },
+                                    ),
+                                  ],
+                                ),
+                            ],
+                          );
+                        },
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
         ],
       ),
     );
   }
+}
+
+/// Marks the bowls at [stations] picked up, with Undo.
+void clearStationsWithUndo(BuildContext context, WidgetRef ref, List<Station> stations) {
+  final store = ref.read(storeProvider);
+  final saved = store.clearStations(stations.map((s) => s.id));
+  final messenger = ScaffoldMessenger.of(context);
+  messenger.hideCurrentSnackBar();
+  messenger.showSnackBar(
+    SnackBar(
+      content: Text(stations.length == 1 ? '${stations.first.name}: bowls picked up' : 'All stations: bowls picked up'),
+      action: SnackBarAction(label: 'Undo', onPressed: () => store.undo(Col.stationFeedings, saved.map((f) => f.id))),
+    ),
+  );
 }
 
 /// Tap the pets and other animals seen eating, with a 👍 for pets who went for it.
@@ -436,11 +459,7 @@ class _StationFillScreenState extends ConsumerState<StationFillScreen> {
                         '${FoodType.from(f.foodType).label} · ${foodById[f.foodId]?.description ?? 'Food'}',
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
-                      AmountAndLike(
-                        quarters: lastResults[f.id] ?? f.quartersEaten,
-                        liked: false,
-                        onQuarters: (q) => setState(() => lastResults[f.id] = q),
-                      ),
+                      AmountAndLike(quarters: lastResults[f.id] ?? f.quartersEaten, liked: false, onQuarters: (q) => setState(() => lastResults[f.id] = q)),
                     ],
                   ),
               ],

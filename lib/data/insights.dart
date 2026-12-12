@@ -28,17 +28,24 @@ class PetStationMeal {
 
 List<PetStationMeal> stationMealsFor(String petId, List<StationVisit> visits, List<StationFeeding> fills, List<Station> stations) {
   final names = {for (final s in stations) s.id: s.name};
+  // One feeding can fill several stations, so a fill is a station and a feeding id.
+  String key(String stationId, String? feedingId) => '$stationId|$feedingId';
   final byFill = <String, List<StationFeeding>>{};
-  for (final f in fills) {
-    byFill.putIfAbsent(f.feedingId, () => []).add(f);
+  for (final f in fills.where((f) => !f.isCleared)) {
+    byFill.putIfAbsent(key(f.stationId, f.feedingId), () => []).add(f);
   }
   final sharing = <String, Set<String>>{};
   for (final v in visits) {
-    if (v.feedingId != null && v.petId != null) sharing.putIfAbsent(v.feedingId!, () => {}).add(v.petId!);
+    if (v.feedingId != null && v.petId != null) sharing.putIfAbsent(key(v.stationId, v.feedingId), () => {}).add(v.petId!);
   }
   return [
     for (final v in visits.where((v) => v.petId == petId))
-      PetStationMeal(v, names[v.stationId] ?? 'a station', byFill[v.feedingId] ?? const [], sharing[v.feedingId]?.length ?? 1),
+      PetStationMeal(
+        v,
+        names[v.stationId] ?? 'a station',
+        byFill[key(v.stationId, v.feedingId)] ?? const [],
+        sharing[key(v.stationId, v.feedingId)]?.length ?? 1,
+      ),
   ]..sort((a, b) => b.visit.timestamp.compareTo(a.visit.timestamp));
 }
 
@@ -60,7 +67,9 @@ List<FoodScore> foodScores(String petId, List<Meal> meals, List<PetStationMeal> 
   for (final m in meals.where((m) => m.petId == petId)) {
     add(m.foodId, m.liked, m.quartersEaten, true);
   }
-  for (final sm in stationMeals) {
+  // A pet fed at a station already counts through its meal.
+  final fedHere = {for (final m in meals.where((m) => m.petId == petId)) m.feedingId};
+  for (final sm in stationMeals.where((sm) => !fedHere.contains(sm.visit.feedingId))) {
     for (final f in sm.servings) {
       add(f.foodId, sm.visit.liked, f.quartersEaten, sm.petsSharing <= 1);
     }
@@ -79,4 +88,12 @@ List<FoodScore> foodScores(String petId, List<Meal> meals, List<PetStationMeal> 
     final c = b.score.compareTo(a.score);
     return c != 0 ? c : b.timesServed.compareTo(a.timesServed);
   });
+}
+
+/// Whether a pet was already marked as arriving in the two hours before [feedTime],
+/// with no departure since, so feeding it needs no new arrival.
+bool alreadyHere(Iterable<PresenceEvent> events, int feedTime) {
+  final before = events.where((e) => e.timestamp <= feedTime).toList()..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+  final last = before.firstOrNull;
+  return last != null && last.arrived && feedTime - last.timestamp <= 2 * 3600 * 1000;
 }

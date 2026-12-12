@@ -48,15 +48,7 @@ class Pet implements Record {
     walks: d['walks'] as bool?,
   );
   @override
-  Json toMap() => {
-    'name': name,
-    'species': species,
-    'photoPath': photoPath,
-    'notes': notes,
-    'createdAt': createdAt,
-    'outdoor': outdoor,
-    'walks': walks,
-  };
+  Json toMap() => {'name': name, 'species': species, 'photoPath': photoPath, 'notes': notes, 'createdAt': createdAt, 'outdoor': outdoor, 'walks': walks};
   Pet copyWith({String? name, String? species, String? notes, String? photoPath, bool clearPhoto = false, bool? outdoor, bool? walks}) => Pet(
     id: id,
     name: name ?? this.name,
@@ -215,15 +207,7 @@ class HealthEvent implements Record {
     count: _i(d, 'count', 1),
   );
   @override
-  Json toMap() => {
-    'petId': petId,
-    'type': type,
-    'notes': notes,
-    'photoPath': photoPath,
-    'memberId': memberId,
-    'timestamp': timestamp,
-    'count': count,
-  };
+  Json toMap() => {'petId': petId, 'type': type, 'notes': notes, 'photoPath': photoPath, 'memberId': memberId, 'timestamp': timestamp, 'count': count};
 }
 
 /// An outdoor pet showing up (arrived) or leaving.
@@ -405,6 +389,11 @@ class StationFeeding implements Record {
     'notes': notes,
     'timestamp': timestamp,
   };
+
+  /// Marks the moment every bowl at the station was picked up: the next fill starts from empty.
+  static const cleared = 'CLEARED';
+  bool get isCleared => foodType == cleared;
+
   StationFeeding withQuarters(int q) => StationFeeding(
     id: id,
     stationId: stationId,

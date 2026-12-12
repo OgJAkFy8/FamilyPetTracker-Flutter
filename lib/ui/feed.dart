@@ -114,9 +114,7 @@ class ServingCard extends StatelessWidget {
             if (context.mounted) {
               showMessage(
                 context,
-                info != null
-                    ? 'Found ${info.brand} ${info.name}. Check the details.'
-                    : "Not in the food database. Type its name and it'll be remembered.",
+                info != null ? 'Found ${info.brand} ${info.name}. Check the details.' : "Not in the food database. Type its name and it'll be remembered.",
               );
             }
           },
@@ -208,15 +206,8 @@ class MedForm {
   MedOutcome outcome = MedOutcome.given;
   bool get isValid => name.text.trim().isNotEmpty;
 
-  MedDose toDose(String petId, String? memberId, int timestamp) => MedDose(
-    petId: petId,
-    name: name.text.trim(),
-    dose: dose.text.trim(),
-    method: method.key,
-    outcome: outcome.key,
-    memberId: memberId,
-    timestamp: timestamp,
-  );
+  MedDose toDose(String petId, String? memberId, int timestamp) =>
+      MedDose(petId: petId, name: name.text.trim(), dose: dose.text.trim(), method: method.key, outcome: outcome.key, memberId: memberId, timestamp: timestamp);
 
   void dispose() {
     name.dispose();
@@ -385,11 +376,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   final lastResults = <String, (int, bool)>{};
   bool lastExpanded = true;
   bool prefilled = false;
+  late final Set<String> stationIds;
 
   @override
   void initState() {
     super.initState();
     memberId = ref.read(currentMemberIdProvider);
+    stationIds = ref.read(storeProvider).lastFeedingStations(widget.petId);
   }
 
   @override
@@ -514,6 +507,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             ),
           ),
           const SizedBox(height: 16),
+          if (ref.list(stationsProvider) case final stations when stations.isNotEmpty) ...[
+            StationChecks(stations: stations, selected: stationIds),
+            const SizedBox(height: 16),
+          ],
           Labeled('Who fed?', MemberPicker(members: members, selected: memberId, onChanged: (v) => setState(() => memberId = v))),
           const SizedBox(height: 16),
           TextField(
@@ -525,7 +522,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             onPressed: canSave
                 ? () {
                     final time = when ?? nowMs();
-                    ref
+                    final arrival = ref
                         .read(storeProvider)
                         .logFeeding(
                           petId: widget.petId,
@@ -535,7 +532,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           notes: notes.text.trim(),
                           timestamp: time,
                           meds: meds.map((m) => m.toDose(widget.petId, memberId, time)).toList(),
+                          stationIds: stationIds,
                         );
+                    if (arrival != null) {
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('🏠 Arrival logged at ${formatTime(arrival.timestamp)}')));
+                    }
                     Navigator.pop(context);
                   }
                 : null,

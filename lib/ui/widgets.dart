@@ -73,10 +73,8 @@ class SectionLabel extends StatelessWidget {
   const SectionLabel(this.text, {super.key});
   final String text;
   @override
-  Widget build(BuildContext context) => Text(
-    text.toUpperCase(),
-    style: Theme.of(context).textTheme.labelMedium?.copyWith(color: Theme.of(context).colorScheme.primary, letterSpacing: 1.1),
-  );
+  Widget build(BuildContext context) =>
+      Text(text.toUpperCase(), style: Theme.of(context).textTheme.labelMedium?.copyWith(color: Theme.of(context).colorScheme.primary, letterSpacing: 1.1));
 }
 
 class Labeled extends StatelessWidget {
@@ -102,12 +100,7 @@ class DateTimeField extends StatelessWidget {
 
   Future<void> _pick(BuildContext context) async {
     final start = value == null ? DateTime.now() : DateTime.fromMillisecondsSinceEpoch(value!);
-    final date = await showDatePicker(
-      context: context,
-      initialDate: start,
-      firstDate: DateTime(2020),
-      lastDate: DateTime.now().add(const Duration(days: 1)),
-    );
+    final date = await showDatePicker(context: context, initialDate: start, firstDate: DateTime(2020), lastDate: DateTime.now().add(const Duration(days: 1)));
     if (date == null || !context.mounted) return;
     final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(start));
     if (time == null) return;
@@ -119,11 +112,7 @@ class DateTimeField extends StatelessWidget {
     spacing: 8,
     crossAxisAlignment: WrapCrossAlignment.center,
     children: [
-      OutlinedButton.icon(
-        onPressed: () => _pick(context),
-        icon: const Icon(Icons.schedule),
-        label: Text(value == null ? 'Now' : formatDateTime(value!)),
-      ),
+      OutlinedButton.icon(onPressed: () => _pick(context), icon: const Icon(Icons.schedule), label: Text(value == null ? 'Now' : formatDateTime(value!))),
       if (value != null) TextButton(onPressed: () => onChanged(null), child: const Text('Use now')),
     ],
   );
@@ -142,8 +131,7 @@ class MemberPicker extends StatelessWidget {
       spacing: 8,
       runSpacing: 4,
       children: [
-        for (final m in members)
-          ChoiceChip(label: Text(m.name), selected: m.id == selected, onSelected: (_) => onChanged(m.id == selected ? null : m.id)),
+        for (final m in members) ChoiceChip(label: Text(m.name), selected: m.id == selected, onSelected: (_) => onChanged(m.id == selected ? null : m.id)),
       ],
     );
   }
@@ -365,5 +353,31 @@ class _ScannerPageState extends State<_ScannerPage> {
         Navigator.of(context).pop(code);
       },
     ),
+  );
+}
+
+/// "Where?" checkboxes for feeding a pet at feeding stations. Changes [selected] in place.
+class StationChecks extends StatefulWidget {
+  const StationChecks({super.key, required this.stations, required this.selected});
+  final List<Station> stations;
+  final Set<String> selected;
+  @override
+  State<StationChecks> createState() => _StationChecksState();
+}
+
+class _StationChecksState extends State<StationChecks> {
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 8,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      Text('Where?', style: Theme.of(context).textTheme.titleSmall),
+      for (final s in widget.stations)
+        FilterChip(
+          label: Text(s.name),
+          selected: widget.selected.contains(s.id),
+          onSelected: (on) => setState(() => on ? widget.selected.add(s.id) : widget.selected.remove(s.id)),
+        ),
+    ],
   );
 }

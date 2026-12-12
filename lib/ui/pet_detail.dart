@@ -49,7 +49,14 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
     final stations = ref.list(stationsProvider);
     final visits = ref.list(stationVisitsProvider);
     final fills = ref.list(stationFeedingsProvider);
-    final stationMeals = stationMealsFor(petId, visits, fills, stations);
+    final stationNames = {for (final s in stations) s.id: s.name};
+    final feedings = {for (final m in meals) m.feedingId};
+    // Fed at a station: shown on the meal, not again as a station visit.
+    final stationMeals = stationMealsFor(petId, visits, fills, stations).where((sm) => !feedings.contains(sm.visit.feedingId)).toList();
+    final fedAt = <String, List<String>>{};
+    for (final v in visits.where((v) => v.petId == petId && v.feedingId != null && feedings.contains(v.feedingId))) {
+      fedAt.putIfAbsent(v.feedingId!, () => []).add(stationNames[v.stationId] ?? 'a station');
+    }
     final now = nowMs();
     final startOfToday = dateOnly(DateTime.now()).millisecondsSinceEpoch;
 
@@ -68,6 +75,7 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
           detail: [
             if (m.portion < 4) '${quartersLabel(m.portion)} serving',
             if (m.quartersEaten >= 0) eatenLabel(m.quartersEaten).capitalized,
+            if (fedAt[m.feedingId] case final at?) 'At ${at.join(' and ')}',
           ].join(' · '),
           photo: m.photoPath,
           notes: m.notes,
@@ -95,8 +103,7 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
             if (sm.petsSharing > 1) 'shared with ${plural(sm.petsSharing - 1, 'other')}',
           ].where((s) => s.isNotEmpty).join(' · '),
         ),
-      for (final w in walks)
-        _Entry(w.timestamp, '🦮 Walk · ${walkSummary(w.minutes, w.meters)}', Col.walks, w, notes: w.notes, who: names[w.memberId]),
+      for (final w in walks) _Entry(w.timestamp, '🦮 Walk · ${walkSummary(w.minutes, w.meters)}', Col.walks, w, notes: w.notes, who: names[w.memberId]),
       for (final p in presence) _Entry(p.timestamp, p.arrived ? '🏠 Arrived' : '🌳 Left', Col.presence, p, notes: p.notes, who: names[p.memberId]),
     ]..sort((a, b) => b.time.compareTo(a.time));
 
@@ -125,10 +132,7 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(pet.name, style: Theme.of(context).textTheme.headlineSmall),
-                    Text(
-                      pet.species + (pet.outdoor ? ' · comes and goes' : ''),
-                      style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
-                    ),
+                    Text(pet.species + (pet.outdoor ? ' · comes and goes' : ''), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
                     if (pet.outdoor) Text(presenceLine(presence.firstOrNull, now)),
                   ],
                 ),
@@ -278,9 +282,7 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
 
   List<Widget> _favorites(BuildContext context, List<FoodScore> ranked) {
     if (ranked.isEmpty) {
-      return const [
-        EmptyState('⭐', 'No favorites yet', 'Log meals with a food name (scanning the barcode is easiest) and tap 👍 when they like it.'),
-      ];
+      return const [EmptyState('⭐', 'No favorites yet', 'Log meals with a food name (scanning the barcode is easiest) and tap 👍 when they like it.')];
     }
     final plan = ranked.where((f) => f.timesServed >= 2 && f.score >= 0.6).take(3).toList();
     final avoid = ranked.where((f) => f.timesServed >= 2 && f.score < 0.3).toList();
@@ -304,8 +306,7 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
               ],
-              if (avoid.isNotEmpty)
-                Text('Usually left uneaten: ${avoid.map((f) => f.name).join(', ')}', style: Theme.of(context).textTheme.bodySmall),
+              if (avoid.isNotEmpty) Text('Usually left uneaten: ${avoid.map((f) => f.name).join(', ')}', style: Theme.of(context).textTheme.bodySmall),
             ],
           ),
         ),

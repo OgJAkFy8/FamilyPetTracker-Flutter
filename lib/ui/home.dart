@@ -235,13 +235,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     Text(
                       lastMeal == null
                           ? '🍽️ No meals logged yet'
-                          : '🍽️ Fed ${relativeTime(lastMeal.timestamp, now)}'
+                          : '🍽️ Fed ${clockTime(lastMeal.timestamp, now)}'
                                 '${names[lastMeal.memberId] != null ? ' by ${names[lastMeal.memberId]}' : ''}'
                                 '${lastMeal.quartersEaten >= 0 ? ' · ${eatenLabel(lastMeal.quartersEaten)}' : ''}',
                     ),
                     if (pet.outdoor) Text(presenceLine(lastPresence, now)),
                     if (pet.walks)
-                      Text(lastWalk == null ? '🦮 No walks logged yet' : '🦮 Walked ${relativeTime(lastWalk.timestamp + lastWalk.minutes * 60000, now)}'),
+                      Text(lastWalk == null ? '🦮 No walks logged yet' : '🦮 Walked ${clockTime(lastWalk.timestamp + lastWalk.minutes * 60000, now)}'),
                     if (sorted.isNotEmpty) Text('Today: ${sorted.map((e) => '${e.key.emoji}×${e.value}').join('  ')}'),
                   ],
                 ),

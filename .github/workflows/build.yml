@@ -58,7 +58,9 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           flutter build apk --release --build-number=${{ github.run_number }}
-          cp build/app/outputs/flutter-apk/app-release.apk PetTracker-${{ github.run_number }}.apk
+          VERSION=$(grep '^version:' pubspec.yaml | sed -E 's/version: *([^+]*).*/\1/')
+          echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
+          cp build/app/outputs/flutter-apk/app-release.apk PetTracker-$VERSION-build${{ github.run_number }}.apk
 
       - uses: actions/upload-artifact@v4
         with:
@@ -71,8 +73,8 @@ jobs:
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-${{ github.run_number }}
-          name: Build ${{ github.run_number }}
+          tag_name: v${{ env.APP_VERSION }}-build${{ github.run_number }}
+          name: v${{ env.APP_VERSION }} (build ${{ github.run_number }})
           body: Built from ${{ github.sha }}. Download the APK below and open it on an Android phone to install or update. (iPhones install through TestFlight.)
           files: PetTracker-*.apk
           make_latest: true

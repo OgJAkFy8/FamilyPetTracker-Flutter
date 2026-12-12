@@ -9,7 +9,7 @@ so phones running either app see the same pets, meals, health notes and reminder
 
 ## Install
 
-- **Android:** open the newest [release](../../releases) on the phone and install `PetTracker-N.apk`.
+- **Android:** open the newest [release](../../releases) on the phone and install `PetTracker-<version>-buildN.apk`.
   It installs next to the older Android app (it has its own app ID, `com.knarrstudio.pettracker`).
 - **iPhone:** needs an Apple Developer account; builds are then sent to TestFlight.
 
@@ -42,7 +42,14 @@ so phones running either app see the same pets, meals, health notes and reminder
 ## Build
 
 GitHub Actions builds every push: it runs `flutter analyze` and `flutter test`, builds the APK, and
-on `main` publishes it as a Release (`build-N`). A second job checks that the iPhone app compiles, and a
+on `main` publishes it as a Release (`v<version>-buildN`, version from pubspec.yaml). A second job checks that the iPhone app compiles, and a
 third runs the Firestore security rules tests.
 
 Firebase settings are in `lib/firebase_options.dart`. Security rules are in `firestore.rules`.
+
+## Versions
+
+`version` in pubspec.yaml is major.minor.patch: bump the minor for new features and the
+patch for fixes, and go to 1.0.0 at public launch. The build number after it is set by CI
+from the run number, so it always counts up (Android needs that to install updates). Both
+show in Settings → About.

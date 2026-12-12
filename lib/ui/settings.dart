@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../data/models.dart';
 import '../state.dart';
@@ -262,6 +263,9 @@ class SettingsScreen extends ConsumerWidget {
               ),
             ],
           ),
+          const SizedBox(height: 24),
+          const SectionLabel('About'),
+          const _AboutTile(),
           const SizedBox(height: 32),
         ],
       ),
@@ -303,6 +307,24 @@ class SettingsScreen extends ConsumerWidget {
         ),
       ) ==
       true;
+}
+
+/// The app's version and build number, matching the Build number on GitHub releases.
+class _AboutTile extends StatelessWidget {
+  const _AboutTile();
+  @override
+  Widget build(BuildContext context) => FutureBuilder<PackageInfo>(
+    future: PackageInfo.fromPlatform(),
+    builder: (context, snap) {
+      final info = snap.data;
+      return ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: const Text('🐾', style: TextStyle(fontSize: 28)),
+        title: const Text('Pet Tracker'),
+        subtitle: Text(info == null ? '' : 'Version ${info.version} · Build ${info.buildNumber}'),
+      );
+    },
+  );
 }
 
 /// Shown when someone signs in but hasn't said which family member they are.

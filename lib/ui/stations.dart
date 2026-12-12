@@ -22,8 +22,8 @@ String visitLabel(StationVisit v, Map<String, String> petNames) {
 String stationStatus(List<StationFeeding> fill, Map<String, String> memberNames, int now) {
   if (fill.isEmpty) return 'Not filled yet';
   final who = memberNames[fill.first.memberId];
-  if (fill.first.isCleared) return 'Empty · picked up ${relativeTime(fill.first.timestamp, now)}${who != null ? ' by $who' : ''}';
-  return 'Filled ${relativeTime(fill.first.timestamp, now)}${who != null ? ' by $who' : ''}';
+  if (fill.first.isCleared) return 'Empty · picked up ${clockTime(fill.first.timestamp, now)}${who != null ? ' by $who' : ''}';
+  return 'Filled ${clockTime(fill.first.timestamp, now)}${who != null ? ' by $who' : ''}';
 }
 
 /// Fills of a station, newest first, each a list of its servings.

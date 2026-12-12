@@ -48,3 +48,15 @@ String relativeTime(int ms, [int? now]) {
 }
 
 String plural(int n, String word) => '$n $word${n == 1 ? '' : 's'}';
+
+/// A clock time that stays right when read later: "8:31 AM" today,
+/// "yesterday 6:02 PM", or "Dec 10, 6:02 PM".
+String clockTime(int ms, [int? now]) {
+  final d = _d(ms);
+  final today = _d(now ?? DateTime.now().millisecondsSinceEpoch);
+  final day = DateTime(d.year, d.month, d.day);
+  final t = DateTime(today.year, today.month, today.day);
+  if (day == t) return formatTime(ms);
+  if (day == t.subtract(const Duration(days: 1))) return 'yesterday ${formatTime(ms)}';
+  return '${DateFormat.MMMd().format(d)}, ${formatTime(ms)}';
+}

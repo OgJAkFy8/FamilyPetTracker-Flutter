@@ -233,7 +233,7 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
             Text(
               last == null
                   ? '🍽️ Not fed yet today'
-                  : '🍽️ Fed ${plural(feedings, 'time')} · last ${relativeTime(last.timestamp, now)}${names[last.memberId] != null ? ' by ${names[last.memberId]}' : ''}',
+                  : '🍽️ Fed ${plural(feedings, 'time')} · last ${clockTime(last.timestamp, now)}${names[last.memberId] != null ? ' by ${names[last.memberId]}' : ''}',
             ),
             if (walks != null)
               Text(
@@ -378,7 +378,7 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
 
 String presenceLine(PresenceEvent? e, int now) {
   if (e == null) return 'No arrivals logged yet';
-  return e.arrived ? '🏠 Here since ${relativeTime(e.timestamp, now)}' : '🌳 Away since ${relativeTime(e.timestamp, now)}';
+  return e.arrived ? '🏠 Here since ${clockTime(e.timestamp, now)}' : '🌳 Away since ${clockTime(e.timestamp, now)}';
 }
 
 extension StringBits on String {

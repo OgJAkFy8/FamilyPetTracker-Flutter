@@ -17,6 +17,7 @@ class ReportData {
     required this.stations,
     required this.fills,
     required this.visits,
+    this.members = const [],
   });
   final List<Pet> pets;
   final List<Food> foods;
@@ -28,10 +29,12 @@ class ReportData {
   final List<Station> stations;
   final List<StationFeeding> fills;
   final List<StationVisit> visits;
+  final List<Member> members;
 }
 
-/// The day [day] for one pet ([petId]), or for every pet and station.
-String dayReport(ReportData d, DateTime day, {String? petId}) {
+/// The day [day] for one pet ([petId]), or for every pet. The summary is what the
+/// pet's Today card shows; [full] lists every entry, and the stations.
+String dayReport(ReportData d, DateTime day, {String? petId, bool full = false}) {
   final start = DateTime(day.year, day.month, day.day).millisecondsSinceEpoch;
   final end = DateTime(day.year, day.month, day.day + 1).millisecondsSinceEpoch;
   bool inDay(int t) => t >= start && t < end;
@@ -50,6 +53,40 @@ String dayReport(ReportData d, DateTime day, {String? petId}) {
 
   final out = <String>[];
   out.add(petId == null ? '🐾 Pet report · $dateLabel' : '🐾 ${pets.firstOrNull?.name ?? 'Pet'} · $dateLabel');
+
+  final memberNames = {for (final m in d.members) m.id: m.name};
+  if (!full) {
+    for (final pet in pets) {
+      final meals = d.meals.where((m) => m.petId == pet.id && inDay(m.timestamp)).toList();
+      final feedings = meals.map((m) => m.feedingId ?? m.id).toSet().length;
+      final last = meals.isEmpty ? null : meals.reduce((a, b) => a.timestamp > b.timestamp ? a : b);
+      final counts = <HealthType, int>{};
+      for (final h in d.health.where((h) => h.petId == pet.id && inDay(h.timestamp))) {
+        final t = HealthType.from(h.type);
+        counts[t] = (counts[t] ?? 0) + h.count;
+      }
+      final sorted = counts.entries.toList()..sort((a, b) => a.key.index.compareTo(b.key.index));
+      final walks = d.walks.where((w) => w.petId == pet.id && inDay(w.timestamp)).toList();
+      final meds = d.meds.where((m) => m.petId == pet.id && inDay(m.timestamp)).toList()..sort((a, b) => a.timestamp.compareTo(b.timestamp));
+      out.add('');
+      if (petId == null) out.add(pet.name.toUpperCase());
+      out.add(
+        last == null
+            ? '🍽️ Not fed yet'
+            : '🍽️ Fed ${plural(feedings, 'time')} · last ${formatTime(last.timestamp)}${memberNames[last.memberId] != null ? ' by ${memberNames[last.memberId]}' : ''}',
+      );
+      if (walks.isNotEmpty) {
+        out.add(
+          '🦮 Walked ${plural(walks.length, 'time')} · ${walkSummary(walks.fold(0, (a, w) => a + w.minutes), walks.fold(0, (a, w) => a + w.meters))}',
+        );
+      }
+      out.add(sorted.isEmpty ? 'No health notes' : sorted.map((e) => '${e.key.emoji} ${e.key.label} ×${e.value}').join('   '));
+      for (final m in meds) {
+        out.add('${m.label} · ${formatTime(m.timestamp)}${memberNames[m.memberId] != null ? ' by ${memberNames[m.memberId]}' : ''}');
+      }
+    }
+    return _plain(out.join('\n'));
+  }
 
   for (final pet in pets) {
     final lines = <(int, String)>[];
@@ -142,5 +179,8 @@ String dayReport(ReportData d, DateTime day, {String? petId}) {
       }
     }
   }
-  return out.join('\n');
+  return _plain(out.join('\n'));
 }
+
+/// Times come with a narrow no-break space before AM/PM; some phones show it as a box.
+String _plain(String s) => s.replaceAll('\u202F', ' ');

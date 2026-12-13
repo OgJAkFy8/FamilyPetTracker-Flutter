@@ -65,10 +65,14 @@ class Member implements Record {
   @override
   final String id;
   final String name;
-  Member({String? id, required this.name}) : id = id ?? newId();
-  factory Member.fromDoc(String id, Json d) => Member(id: id, name: _s(d, 'name', '?'));
+
+  /// Moved into Settings → Chores: gets chores and earns points. Chores only shows
+  /// once someone has this on.
+  final bool chores;
+  Member({String? id, required this.name, this.chores = false}) : id = id ?? newId();
+  factory Member.fromDoc(String id, Json d) => Member(id: id, name: _s(d, 'name', '?'), chores: _b(d, 'chores'));
   @override
-  Json toMap() => {'name': name};
+  Json toMap() => {'name': name, 'chores': chores};
 }
 
 class Food implements Record {
@@ -198,11 +202,18 @@ enum HealthType {
   diarrhea('DIARRHEA', 'Diarrhea', '⚠️'),
   pee('PEE', 'Pee', peeEmoji),
   hairball('HAIRBALL', 'Hairball', '🧶'),
-  other('OTHER', 'Other', '📝');
+  other('OTHER', 'Other', '📝'),
+  // Care given rather than something that happened to the pet: not on the health form.
+  water('WATER', 'Water', '💧', care: true),
+  litter('LITTER', 'Litter', '🪣', care: true);
 
-  const HealthType(this.key, this.label, this.emoji);
+  const HealthType(this.key, this.label, this.emoji, {this.care = false});
   final String key, label, emoji;
+  final bool care;
   static HealthType from(String? k) => values.firstWhere((v) => v.key == k, orElse: () => other);
+
+  /// What the health form offers.
+  static List<HealthType> get symptoms => values.where((t) => !t.care).toList();
 }
 
 class HealthEvent implements Record {
@@ -603,6 +614,131 @@ class Col {
   static const pets = 'pets', members = 'members', foods = 'foods', meals = 'meals', health = 'health_events';
   static const presence = 'presence_events', reminders = 'reminders', stations = 'stations';
   static const stationFeedings = 'station_feedings', stationVisits = 'station_visits', meds = 'med_doses', walks = 'walks';
+  static const chores = 'chores', choreMarks = 'chore_marks';
+}
+
+enum ChoreKind {
+  feed('FEED', 'Feed', '🍽️', 2),
+  pickUp('PICKUP', 'Pick up bowls', '🥣', 2),
+  water('WATER', 'Water', '💧', 1),
+  litter('LITTER', 'Litter box', '🪣', 3),
+  walk('WALK', 'Walk', '🦮', 5),
+  meds('MEDS', 'Meds', '💊', 2),
+  custom('CUSTOM', 'Other job', '⭐', 2);
+
+  const ChoreKind(this.key, this.label, this.emoji, this.points);
+  final String key, label, emoji;
+
+  /// Points it's worth unless the head of household changes it.
+  final int points;
+  static ChoreKind from(String? k) => values.firstWhere((v) => v.key == k, orElse: () => custom);
+}
+
+enum Rotate {
+  none('NONE', 'Shared'),
+  daily('DAILY', 'Take turns each day'),
+  weekly('WEEKLY', 'Take turns each week');
+
+  const Rotate(this.key, this.label);
+  final String key, label;
+  static Rotate from(String? k) => values.firstWhere((v) => v.key == k, orElse: () => none);
+}
+
+/// A job the head of household hands out. Logging the matching entry (a meal for that
+/// pet, a walk, a scoop of the litter box) checks it off; "Done" works for any chore.
+class Chore implements Record {
+  @override
+  final String id;
+
+  /// What it says on the list; the kind's label if left blank.
+  final String name;
+  final String kind;
+  final String? petId, stationId;
+
+  /// Who does it. With [rotate], they take turns in this order.
+  final List<String> assignees;
+  final String rotate;
+
+  /// Days of the week it happens, 1 (Monday) to 7 (Sunday).
+  final List<int> weekdays;
+
+  /// Minutes after midnight it's due, and how long after that it still counts as on time.
+  final int dueMinutes, graceMinutes;
+  final int points;
+
+  /// It starts counting from this day: nothing before it is missed.
+  final int createdAt;
+  Chore({
+    String? id,
+    this.name = '',
+    required this.kind,
+    this.petId,
+    this.stationId,
+    this.assignees = const [],
+    this.rotate = 'NONE',
+    this.weekdays = const [1, 2, 3, 4, 5, 6, 7],
+    this.dueMinutes = 8 * 60,
+    this.graceMinutes = 120,
+    int? points,
+    int? createdAt,
+  }) : id = id ?? newId(),
+       points = points ?? ChoreKind.from(kind).points,
+       createdAt = createdAt ?? nowMs();
+  factory Chore.fromDoc(String id, Json d) => Chore(
+    id: id,
+    name: _s(d, 'name'),
+    kind: _s(d, 'kind', 'CUSTOM'),
+    petId: _sn(d, 'petId'),
+    stationId: _sn(d, 'stationId'),
+    assignees: _s(d, 'assignees').split(',').where((s) => s.isNotEmpty).toList(),
+    rotate: _s(d, 'rotate', 'NONE'),
+    weekdays: _s(d, 'weekdays', '1234567').split('').map(int.tryParse).whereType<int>().toList(),
+    dueMinutes: _i(d, 'dueMinutes', 8 * 60),
+    graceMinutes: _i(d, 'graceMinutes', 120),
+    points: _i(d, 'points', ChoreKind.from(_sn(d, 'kind')).points),
+    createdAt: _i(d, 'createdAt'),
+  );
+  @override
+  Json toMap() => {
+    'name': name,
+    'kind': kind,
+    'petId': petId,
+    'stationId': stationId,
+    'assignees': assignees.join(','),
+    'rotate': rotate,
+    'weekdays': weekdays.join(),
+    'dueMinutes': dueMinutes,
+    'graceMinutes': graceMinutes,
+    'points': points,
+    'createdAt': createdAt,
+  };
+}
+
+/// A chore checked off by hand ("Done"), or excused for a day (sick day, sleepover).
+class ChoreMark implements Record {
+  static const done = 'DONE', excused = 'EXCUSED';
+  @override
+  final String id;
+  final String choreId, mark, notes;
+
+  /// The day it's for, as "2026-12-13".
+  final String day;
+  final String? memberId;
+  final int timestamp;
+  ChoreMark({String? id, required this.choreId, required this.day, this.mark = done, this.memberId, this.notes = '', int? timestamp})
+    : id = id ?? newId(),
+      timestamp = timestamp ?? nowMs();
+  factory ChoreMark.fromDoc(String id, Json d) => ChoreMark(
+    id: id,
+    choreId: _s(d, 'choreId'),
+    day: _s(d, 'day'),
+    mark: _s(d, 'mark', done),
+    memberId: _sn(d, 'memberId'),
+    notes: _s(d, 'notes'),
+    timestamp: _i(d, 'timestamp'),
+  );
+  @override
+  Json toMap() => {'choreId': choreId, 'day': day, 'mark': mark, 'memberId': memberId, 'notes': notes, 'timestamp': timestamp};
 }
 
 typedef FromDoc<T> = T Function(String id, Json d);

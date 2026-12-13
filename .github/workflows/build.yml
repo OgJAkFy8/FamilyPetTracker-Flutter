@@ -79,6 +79,19 @@ jobs:
           files: PetTracker-*.apk
           make_latest: true
 
+      # Test builds of the Chores version (its version ends in -chores) become
+      # pre-releases, so testers can download them without replacing "Latest".
+      - name: Publish Chores test build
+        if: github.event_name != 'pull_request' && github.ref != 'refs/heads/main' && endsWith(env.APP_VERSION, '-chores')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.APP_VERSION }}-build${{ github.run_number }}
+          name: Chores test build v${{ env.APP_VERSION }} (build ${{ github.run_number }})
+          body: Test build of the Chores version, from ${{ github.sha }}. Download the APK below and open it on an Android phone. It installs over the regular app and uses the same household.
+          files: PetTracker-*.apk
+          prerelease: true
+          make_latest: false
+
   # Checks that the iPhone app compiles. Installing on an iPhone needs an Apple
   # Developer account and TestFlight, which can be added to this job later.
   ios:

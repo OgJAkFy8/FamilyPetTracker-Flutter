@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'data/care_alerts.dart';
+import 'data/chores.dart';
 import 'data/insights.dart';
 import 'data/models.dart';
 import 'data/repo.dart';
@@ -104,6 +105,37 @@ final stationFeedingsProvider = _collection(Col.stationFeedings, StationFeeding.
 final stationVisitsProvider = _collection(Col.stationVisits, StationVisit.fromDoc);
 final medsProvider = _collection(Col.meds, MedDose.fromDoc);
 final walksProvider = _collection(Col.walks, Walk.fromDoc);
+final choresProvider = _collection(Col.chores, Chore.fromDoc);
+final choreMarksProvider = _collection(Col.choreMarks, ChoreMark.fromDoc);
+
+/// Chores is on once the head of household has moved someone into Settings → Chores.
+final choresOnProvider = Provider<bool>((ref) => (ref.watch(membersProvider).value ?? const <Member>[]).any((m) => m.chores));
+
+/// How many of this phone's person's chores are due or overdue right now.
+final myOpenChoresProvider = Provider<int>((ref) {
+  final me = ref.watch(currentMemberIdProvider);
+  if (me == null || !ref.watch(choresOnProvider)) return 0;
+  final now = nowMs();
+  return ref
+      .watch(choreBookProvider)
+      .day(DateTime.now(), now)
+      .where((cd) => cd.doers.contains(me) && (cd.state == ChoreState.due || cd.state == ChoreState.overdue))
+      .length;
+});
+
+/// Who has which chore and whether it's done, worked out from everything logged.
+final choreBookProvider = Provider<ChoreBook>((ref) {
+  List<T> l<T>(StreamProvider<List<T>> p) => ref.watch(p).value ?? <T>[];
+  return ChoreBook(
+    chores: l(choresProvider),
+    marks: l(choreMarksProvider),
+    meals: l(mealsProvider),
+    health: l(healthProvider),
+    walks: l(walksProvider),
+    meds: l(medsProvider),
+    stationFeedings: l(stationFeedingsProvider),
+  );
+});
 
 /// The current value of a list, or empty while it loads.
 extension WatchList on WidgetRef {
@@ -178,7 +210,10 @@ class Store {
     if (ref.read(currentMemberIdProvider) == null) ref.read(currentMemberIdProvider.notifier).set(m.id);
   }
 
-  void renameMember(Member m, String name) => _put(Col.members, Member(id: m.id, name: name));
+  void renameMember(Member m, String name) => _put(Col.members, Member(id: m.id, name: name, chores: m.chores));
+
+  /// Moves someone into or out of Settings → Chores.
+  void setMemberChores(Member m, bool on) => _put(Col.members, Member(id: m.id, name: m.name, chores: on));
 
   void deleteMember(Member m) {
     _del(Col.members, m.id);
@@ -660,4 +695,28 @@ class Store {
   }
 
   void deleteReminder(Reminder r) => _del(Col.reminders, r.id);
+
+  // Chores
+  void saveChore(Chore c) => _put(Col.chores, c);
+
+  void deleteChore(Chore c) {
+    _repo.deleteAll(_hid, {
+      Col.choreMarks: _list(choreMarksProvider).where((m) => m.choreId == c.id).map((m) => m.id),
+      Col.chores: [c.id],
+    });
+  }
+
+  /// Checks off a chore by hand for [day], credited to [memberId], or excuses it.
+  ChoreMark markChore(Chore c, DateTime day, {String mark = ChoreMark.done, String? memberId, int? at}) {
+    clearChoreMarks(c, day);
+    final m = ChoreMark(choreId: c.id, day: dayKey(day), mark: mark, memberId: memberId, timestamp: at);
+    _put(Col.choreMarks, m);
+    return m;
+  }
+
+  /// Takes back a "Done" or "Excused" for that day.
+  void clearChoreMarks(Chore c, DateTime day) {
+    final key = dayKey(day);
+    _repo.deleteAll(_hid, {Col.choreMarks: _list(choreMarksProvider).where((m) => m.choreId == c.id && m.day == key).map((m) => m.id)});
+  }
 }

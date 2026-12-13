@@ -5,7 +5,7 @@ rules_version = '2';
 // - Only phones that joined a household can read or change anything in it.
 // - Joining needs the household's current invite code. The head of household can
 //   make a new code (the old one stops working) and remove phones.
-// - Only the head of household can add or change pets, feeding stations and family.
+// - Only the head of household can add or change pets, feeding stations, family and chores.
 // - Guests (kids who joined with just the code) can log meals and health, but can't
 //   start a household.
 // - Anything not listed here is refused.
@@ -105,19 +105,19 @@ service cloud.firestore {
       // Pets, stations and the family list: everyone in the household reads them,
       // only the head of household changes them.
       match /{col}/{docId} {
-        allow read: if col in ['pets', 'stations', 'members'] && isMember(hid);
-        allow create, update: if col in ['pets', 'stations', 'members'] && isHead(hid)
+        allow read: if col in ['pets', 'stations', 'members', 'chores'] && isMember(hid);
+        allow create, update: if col in ['pets', 'stations', 'members', 'chores'] && isHead(hid)
           && request.resource.data.keys().size() <= 12
           && shortText(request.resource.data.get('name', ''), 100);
-        allow delete: if col in ['pets', 'stations', 'members'] && isHead(hid);
+        allow delete: if col in ['pets', 'stations', 'members', 'chores'] && isHead(hid);
       }
 
       // Everyday records: anyone in the household logs and fixes them.
       match /{col}/{docId} {
         allow read, delete: if col in ['foods', 'meals', 'health_events', 'presence_events', 'reminders',
-                                       'station_feedings', 'station_visits', 'med_doses', 'walks'] && isMember(hid);
+                                       'station_feedings', 'station_visits', 'med_doses', 'walks', 'chore_marks'] && isMember(hid);
         allow create, update: if col in ['foods', 'meals', 'health_events', 'presence_events', 'reminders',
-                                         'station_feedings', 'station_visits', 'med_doses', 'walks'] && isMember(hid)
+                                         'station_feedings', 'station_visits', 'med_doses', 'walks', 'chore_marks'] && isMember(hid)
           && request.resource.data.keys().size() <= 16
           && shortText(request.resource.data.get('notes', ''), 2000)
           && shortText(request.resource.data.get('name', ''), 200)

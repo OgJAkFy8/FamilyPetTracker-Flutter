@@ -163,6 +163,9 @@ class SettingsScreen extends ConsumerWidget {
               label: const Text('Add family member'),
             ),
           const SizedBox(height: 24),
+          const SectionLabel('Chores'),
+          _ChoresSettings(members: members, isHead: isHead),
+          const SizedBox(height: 24),
           const SectionLabel('Sharing'),
           if (household != null)
             Card(
@@ -358,6 +361,50 @@ class WhoAreYouCard extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Moving names into Chores turns it on; moving everyone out hides it again. Past
+/// chores and points are kept.
+class _ChoresSettings extends ConsumerWidget {
+  const _ChoresSettings({required this.members, required this.isHead});
+  final List<Member> members;
+  final bool isHead;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final store = ref.read(storeProvider);
+    final doing = members.where((m) => m.chores).toList();
+    final notDoing = members.where((m) => !m.chores).toList();
+    final small = Theme.of(context).textTheme.bodySmall;
+    Widget chip(Member m, bool on) => isHead
+        ? InputChip(
+            label: Text(m.name),
+            avatar: Icon(on ? Icons.arrow_downward : Icons.arrow_upward, size: 18),
+            tooltip: on ? 'Take out of Chores' : 'Move into Chores',
+            onPressed: () => store.setMemberChores(m, !on),
+          )
+        : Chip(label: Text(m.name));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 6,
+      children: [
+        Text(
+          doing.isEmpty
+              ? 'Chores is off. Move someone in to turn on a Chores tab, where you hand out jobs like feeding, water and the litter box, and they earn points.'
+              : 'Chores is on for everyone in the household.',
+          style: small,
+        ),
+        Text('Doing chores', style: Theme.of(context).textTheme.titleSmall),
+        if (doing.isEmpty) Text('Nobody yet', style: small),
+        Wrap(spacing: 8, runSpacing: 4, children: [for (final m in doing) chip(m, true)]),
+        Text('Family members', style: Theme.of(context).textTheme.titleSmall),
+        if (notDoing.isEmpty) Text(members.isEmpty ? 'Add family members above first.' : 'Everyone is doing chores.', style: small),
+        Wrap(spacing: 8, runSpacing: 4, children: [for (final m in notDoing) chip(m, false)]),
+        if (isHead) Text('Tap a name to move it. Moving everyone out hides Chores again; past chores and points are kept.', style: small),
+        if (!isHead) Text('Only the head of household can change who does chores.', style: small),
+      ],
     );
   }
 }

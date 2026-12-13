@@ -53,6 +53,9 @@ class QuickActions extends ConsumerWidget {
     final poop = b('💩', 'Poop', () => health(HealthType.poop));
     final vomit = b('🤢', 'Vomit', () => health(HealthType.vomit));
     final hairball = b('🧶', 'Hairball', () => health(HealthType.hairball));
+    // Care, not symptoms: fresh water and a scooped litter box (these check off chores).
+    final water = b('💧', 'Water', () => health(HealthType.water));
+    final litter = b('🪣', 'Litter', () => health(HealthType.litter));
     final meds = b('💊', 'Meds', () => showMedSheet(context, ref, pet));
     final walk = b('🦮', 'Walk', () => open(WalkScreen(petId: pet.id)));
     final arrived = b('🏠', 'Arrived', () => presence(true));
@@ -68,9 +71,9 @@ class QuickActions extends ConsumerWidget {
     // Everything else is under More.
     final (main, more) = pet.outdoor
         ? (hasStations
-              ? ([stationFeed, seen, arrived, left], [stationPickUp, pee, poop, vomit, hairball, meds, if (pet.walks) walk])
-              : ([feed, pickUp, arrived, left], [pee, poop, vomit, hairball, meds, if (pet.walks) walk]))
-        : ([feed, pickUp, pee, poop, vomit, if (pet.walks) walk], [hairball, meds]);
+              ? ([stationFeed, seen, arrived, left], [stationPickUp, pee, poop, vomit, hairball, meds, water, if (pet.walks) walk])
+              : ([feed, pickUp, arrived, left], [pee, poop, vomit, hairball, meds, water, if (pet.walks) walk]))
+        : ([feed, pickUp, pee, poop, vomit, if (pet.walks) walk], [hairball, meds, water, litter]);
     final buttons = <_Button>[...main, b('📝', 'More', () => _showMore(context, pet, more, () => open(HealthScreen(petId: pet.id))))];
 
     return _grid(context, buttons, columns: buttons.length <= 4 ? 4 : 3);

@@ -708,15 +708,32 @@ class Store {
 
   /// Checks off a chore by hand for [day], credited to [memberId], or excuses it.
   ChoreMark markChore(Chore c, DateTime day, {String mark = ChoreMark.done, String? memberId, int? at}) {
-    clearChoreMarks(c, day);
+    clearChoreMarks(c, day, alsoCheck: false);
     final m = ChoreMark(choreId: c.id, day: dayKey(day), mark: mark, memberId: memberId, timestamp: at);
     _put(Col.choreMarks, m);
     return m;
   }
 
-  /// Takes back a "Done" or "Excused" for that day.
-  void clearChoreMarks(Chore c, DateTime day) {
+  /// Takes back a "Done" or "Excused" for that day ([alsoCheck]: and its check too).
+  void clearChoreMarks(Chore c, DateTime day, {bool alsoCheck = true}) {
     final key = dayKey(day);
-    _repo.deleteAll(_hid, {Col.choreMarks: _list(choreMarksProvider).where((m) => m.choreId == c.id && m.day == key).map((m) => m.id)});
+    _repo.deleteAll(_hid, {
+      Col.choreMarks: _list(
+        choreMarksProvider,
+      ).where((m) => m.choreId == c.id && m.day == key && (alsoCheck || m.mark != ChoreMark.validated)).map((m) => m.id),
+    });
+  }
+
+  /// Someone checked the job was done: its points count now, on the day it was done.
+  void validateChore(Chore c, DateTime day, String memberId) {
+    unvalidateChore(c, day);
+    _put(Col.choreMarks, ChoreMark(choreId: c.id, day: dayKey(day), mark: ChoreMark.validated, memberId: memberId));
+  }
+
+  void unvalidateChore(Chore c, DateTime day) {
+    final key = dayKey(day);
+    _repo.deleteAll(_hid, {
+      Col.choreMarks: _list(choreMarksProvider).where((m) => m.choreId == c.id && m.day == key && m.mark == ChoreMark.validated).map((m) => m.id),
+    });
   }
 }

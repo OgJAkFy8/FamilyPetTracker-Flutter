@@ -94,6 +94,27 @@ void main() {
     expect(book.streak(ms(2026, 12, 12, 9), memberId: 'sam'), 0);
     // The next day, the 12th counts as missed.
     expect(book.streak(ms(2026, 12, 13, 9)), 0);
-    expect(book.points(weekStart(DateTime(2026, 12, 9)), ms(2026, 12, 12, 9)), {'mia': 4});
+    // Nobody has checked the jobs yet, so no points.
+    expect(book.points(weekStart(DateTime(2026, 12, 9)), ms(2026, 12, 12, 9)), isEmpty);
+  });
+
+  test('points count once someone else checks the job, on the day it was done', () {
+    final c = Chore(kind: ChoreKind.water.key, assignees: ['mia'], dueMinutes: 8 * 60, createdAt: start);
+    // Done Saturday the 12th; checked on Sunday the 13th, when a new week starts.
+    final marks = [ChoreMark(choreId: c.id, day: '2026-12-12', mark: ChoreMark.validated, memberId: 'sam', timestamp: ms(2026, 12, 13, 9))];
+    final water = HealthEvent(petId: 'p', type: HealthType.water.key, memberId: 'mia', timestamp: ms(2026, 12, 12, 8));
+    final unchecked = ChoreBook(chores: [c], health: [water]).on(c, DateTime(2026, 12, 12), ms(2026, 12, 12, 9));
+    expect(unchecked.awaitingCheck, isTrue);
+    expect(unchecked.canValidate('mia'), isFalse);
+    expect(unchecked.canValidate('mia', head: true), isTrue);
+    expect(unchecked.canValidate('sam'), isTrue);
+
+    final book = ChoreBook(chores: [c], health: [water], marks: marks);
+    final now = ms(2026, 12, 13, 10);
+    expect(book.on(c, DateTime(2026, 12, 12), now).validatedBy, 'sam');
+    expect(book.points(DateTime(2026, 12, 6), now), {'mia': 1});
+    // Not in the new week's points, since it was done last week.
+    expect(book.points(DateTime(2026, 12, 13), now), isEmpty);
+    expect(book.awaitingCheck(now), isEmpty);
   });
 }

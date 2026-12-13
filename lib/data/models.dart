@@ -714,9 +714,10 @@ class Chore implements Record {
   };
 }
 
-/// A chore checked off by hand ("Done"), or excused for a day (sick day, sleepover).
+/// A chore checked off by hand ("Done"), excused for a day (sick day, sleepover), or
+/// checked by someone else (validated), which is when its points count.
 class ChoreMark implements Record {
-  static const done = 'DONE', excused = 'EXCUSED';
+  static const done = 'DONE', excused = 'EXCUSED', validated = 'VALIDATED';
   @override
   final String id;
   final String choreId, mark, notes;

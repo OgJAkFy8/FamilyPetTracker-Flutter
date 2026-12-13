@@ -70,10 +70,35 @@ class ChoreDay {
   final int? doneAt;
   final String? doneBy;
 
-  /// Who gets the points, and how many.
+  /// Who gets the points, and how many. They only count once someone has checked
+  /// the job was done ([validatedBy]); they still count on the day it was done.
   final String? creditTo;
   final int points;
-  ChoreDay(this.chore, this.day, this.doers, this.due, this.state, {this.doneAt, this.doneBy, this.creditTo, this.points = 0});
+  final String? validatedBy;
+  final int? validatedAt;
+  ChoreDay(
+    this.chore,
+    this.day,
+    this.doers,
+    this.due,
+    this.state, {
+    this.doneAt,
+    this.doneBy,
+    this.creditTo,
+    this.points = 0,
+    this.validatedBy,
+    this.validatedAt,
+  });
+
+  bool get done => state == ChoreState.done || state == ChoreState.late;
+  bool get validated => done && validatedAt != null;
+
+  /// Done, but nobody has checked it yet.
+  bool get awaitingCheck => done && validatedAt == null;
+
+  /// Anyone can check a job, except the person getting the points for it. The head of
+  /// household can check their own.
+  bool canValidate(String? memberId, {bool head = false}) => awaitingCheck && memberId != null && (head || memberId != creditTo);
 }
 
 /// Something logged that can check off a chore.
@@ -91,7 +116,12 @@ class ChoreBook {
     List<StationFeeding> stationFeedings = const [],
   }) {
     for (final m in marks) {
-      (m.mark == ChoreMark.excused ? _excused : _doneMarks)['${m.choreId}|${m.day}'] = m;
+      final into = switch (m.mark) {
+        ChoreMark.excused => _excused,
+        ChoreMark.validated => _validated,
+        _ => _doneMarks,
+      };
+      into['${m.choreId}|${m.day}'] = m;
     }
     for (final c in chores) {
       bool pet(String petId) => c.petId == null || c.petId == petId;
@@ -130,6 +160,7 @@ class ChoreBook {
   final _hits = <String, List<_Hit>>{};
   final _doneMarks = <String, ChoreMark>{};
   final _excused = <String, ChoreMark>{};
+  final _validated = <String, ChoreMark>{};
 
   /// The part of [day] whose logs count for [c]. When the same job for the same pet or
   /// station comes up more than once a day (breakfast and dinner), the day is split
@@ -168,6 +199,8 @@ class ChoreBook {
         doneBy: hit.$2,
         creditTo: credit,
         points: onTime ? c.points : (c.points + 1) ~/ 2,
+        validatedBy: _validated[key]?.memberId,
+        validatedAt: _validated[key]?.timestamp,
       );
     }
     final state = now < due ? ChoreState.upcoming : (now <= due + c.graceMinutes * 60000 ? ChoreState.due : ChoreState.overdue);
@@ -178,13 +211,22 @@ class ChoreBook {
   List<ChoreDay> day(DateTime day, int now) =>
       [for (final c in chores.where((c) => happensOn(c, day))) on(c, day, now)]..sort((a, b) => a.due.compareTo(b.due));
 
-  /// Points earned from [from] up to today, per member.
+  /// Jobs done over the last [days] days that nobody has checked yet, newest first.
+  List<ChoreDay> awaitingCheck(int now, {int days = 7}) {
+    final today = dateOnly(DateTime.fromMillisecondsSinceEpoch(now));
+    return [
+      for (var i = 0; i < days; i++) ...day(DateTime(today.year, today.month, today.day - i), now).where((cd) => cd.awaitingCheck),
+    ]..sort((a, b) => b.doneAt!.compareTo(a.doneAt!));
+  }
+
+  /// Points earned from [from] up to today, per member: only jobs someone has checked,
+  /// counted on the day they were done.
   Map<String, int> points(DateTime from, int now) {
     final totals = <String, int>{};
     final today = dateOnly(DateTime.fromMillisecondsSinceEpoch(now));
     for (var d = dateOnly(from); !d.isAfter(today); d = DateTime(d.year, d.month, d.day + 1)) {
       for (final cd in day(d, now)) {
-        if (cd.creditTo != null && cd.points > 0) totals[cd.creditTo!] = (totals[cd.creditTo!] ?? 0) + cd.points;
+        if (cd.validated && cd.creditTo != null && cd.points > 0) totals[cd.creditTo!] = (totals[cd.creditTo!] ?? 0) + cd.points;
       }
     }
     return totals;

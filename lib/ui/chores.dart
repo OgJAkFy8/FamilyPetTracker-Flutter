@@ -72,15 +72,17 @@ class _ChoresScreenState extends ConsumerState<ChoresScreen> {
     final todays = book.day(today, now);
     final mine = todays.where((cd) => cd.doers.contains(me)).toList();
     final week = book.points(weekStart(today), now);
+    final toCheck = book.awaitingCheck(now).where((cd) => cd.canValidate(me, head: head)).toList();
     final scheme = Theme.of(context).colorScheme;
     void open(Widget page) => Navigator.push(context, MaterialPageRoute(builder: (_) => page));
 
-    Widget tile(ChoreDay cd, {bool showWho = false}) => _ChoreTile(
+    Widget tile(ChoreDay cd, {bool showWho = false, bool showDay = false}) => _ChoreTile(
       cd: cd,
       title: choreTitle(cd.chore, petNames, stationNames),
       names: names,
       showWho: showWho,
-      onTap: () => _choreActions(context, cd, head: head, names: names, doing: doing),
+      showDay: showDay,
+      onTap: () => choreActions(context, ref, cd),
     );
 
     return Scaffold(
@@ -114,12 +116,15 @@ class _ChoresScreenState extends ConsumerState<ChoresScreen> {
             const Card(
               child: Padding(padding: EdgeInsets.all(16), child: Text('Pick who is using this phone in Settings to see your own chores.')),
             ),
+          if (toCheck.isNotEmpty) ...[
+            const SectionLabel('Waiting for a check ✋'),
+            Text('Points count once someone checks the job was done.', style: Theme.of(context).textTheme.bodySmall),
+            for (final cd in toCheck) tile(cd, showWho: true, showDay: true),
+            const SizedBox(height: 16),
+          ],
           SectionLabel(head ? 'Everyone today' : 'Everyone else today'),
           if (todays.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(head ? 'No chores yet. Tap + to add one.' : 'No chores today.'),
-            ),
+            Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(head ? 'No chores yet. Tap + to add one.' : 'No chores today.')),
           for (final cd in todays.where((cd) => head || !cd.doers.contains(me))) tile(cd, showWho: true),
           const SizedBox(height: 16),
           const SectionLabel('This week'),
@@ -135,7 +140,7 @@ class _ChoresScreenState extends ConsumerState<ChoresScreen> {
               subtitle: Text('🔥 ${plural(book.streak(now, memberId: m.id), 'day')} in a row'),
               trailing: Text('${week[m.id] ?? 0} ⭐', style: Theme.of(context).textTheme.titleMedium),
             ),
-          Text('Points start over every Sunday. On time earns full points, late earns half.', style: Theme.of(context).textTheme.bodySmall),
+          Text('Points count once someone else checks the job, on the day it was done. They start over every Sunday. On time earns full points, late earns half.', style: Theme.of(context).textTheme.bodySmall),
           if (head) ...[
             const SizedBox(height: 16),
             const SectionLabel('All chores'),
@@ -154,149 +159,169 @@ class _ChoresScreenState extends ConsumerState<ChoresScreen> {
       ),
     );
   }
+}
 
-  /// Doing a chore logs the real thing when it can (a meal, a walk, the water bowl),
-  /// so it shows in the pet's history; otherwise it's checked off by hand.
-  Future<void> _doIt(BuildContext context, ChoreDay cd) async {
-    final c = cd.chore;
-    final store = ref.read(storeProvider);
-    final me = ref.read(currentMemberIdProvider);
-    final pet = ref.read(petsProvider).value?.where((p) => p.id == c.petId).firstOrNull;
-    final stations = ref.read(stationsProvider).value ?? const <Station>[];
-    final station = stations.where((s) => s.id == c.stationId).firstOrNull;
-    switch (ChoreKind.from(c.kind)) {
-      case ChoreKind.feed when pet != null:
-        return showFeedSheet(context, ref, pet);
-      case ChoreKind.feed when station != null:
-        return showStationPutDown(context, ref, stationId: station.id);
-      case ChoreKind.pickUp when pet != null:
-        return showPickUpSheet(context, ref, pet);
-      case ChoreKind.pickUp when station != null:
-        return showStationPickUp(context, ref, [station]);
-      case ChoreKind.walk when pet != null:
-        await Navigator.push(context, MaterialPageRoute(builder: (_) => WalkScreen(petId: pet.id)));
-        return;
-      case ChoreKind.meds when pet != null:
-        return showMedSheet(context, ref, pet);
-      case ChoreKind.water when pet != null:
-      case ChoreKind.litter when pet != null:
-        final t = c.kind == ChoreKind.water.key ? HealthType.water : HealthType.litter;
-        final e = HealthEvent(petId: pet.id, type: t.key, memberId: me);
-        store.logHealth([e], const []);
-        showLogged(context, ref, '${t.emoji} ${t.label}', Col.health, [e]);
-        return;
-      default:
-        final m = store.markChore(c, cd.day, memberId: me);
-        final messenger = ScaffoldMessenger.of(context);
-        messenger.hideCurrentSnackBar();
-        messenger.showSnackBar(
-          SnackBar(
-            content: Text('Done at ${formatTime(m.timestamp)}'),
-            action: SnackBarAction(label: 'Undo', onPressed: () => store.clearChoreMarks(c, cd.day)),
-          ),
-        );
-    }
-  }
-
-  Future<void> _choreActions(BuildContext context, ChoreDay cd, {required bool head, required Map<String, String> names, required List<Member> doing}) async {
-    final store = ref.read(storeProvider);
-    final me = ref.read(currentMemberIdProvider);
-    final marked = (ref.read(choreMarksProvider).value ?? const <ChoreMark>[]).where((m) => m.choreId == cd.chore.id && m.day == dayKey(cd.day)).firstOrNull;
-    final action = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (!cd.state.finished) ListTile(leading: const Icon(Icons.check_circle_outline), title: const Text('Do it now'), onTap: () => Navigator.pop(c, 'do')),
-            if (!cd.state.finished)
-              ListTile(
-                leading: const Icon(Icons.history),
-                title: const Text('It was done earlier'),
-                subtitle: const Text('Pick who did it and when'),
-                onTap: () => Navigator.pop(c, 'earlier'),
-              ),
-            if (marked != null && marked.mark == ChoreMark.done)
-              ListTile(leading: const Icon(Icons.schedule), title: const Text('Change who or when'), onTap: () => Navigator.pop(c, 'earlier')),
-            if (marked != null)
-              ListTile(
-                leading: const Icon(Icons.undo),
-                title: Text(marked.mark == ChoreMark.excused ? 'Not excused after all' : 'Not done after all'),
-                onTap: () => Navigator.pop(c, 'undo'),
-              ),
-            if (cd.state.finished && marked == null)
-              const ListTile(
-                leading: Icon(Icons.info_outline),
-                title: Text('Checked off by what was logged'),
-                subtitle: Text("To change it, edit or delete that entry on the pet's page."),
-              ),
-            if (head && !cd.state.finished)
-              ListTile(
-                leading: const Icon(Icons.beach_access_outlined),
-                title: const Text('Excuse for today'),
-                subtitle: const Text("Sick day, sleepover: it won't break a streak"),
-                onTap: () => Navigator.pop(c, 'excuse'),
-              ),
-            if (head) ListTile(leading: const Icon(Icons.edit_outlined), title: const Text('Edit this chore'), onTap: () => Navigator.pop(c, 'edit')),
-          ],
+/// Doing a chore logs the real thing when it can (a meal, a walk, the water bowl),
+/// so it shows in the pet's history; otherwise it's checked off by hand.
+Future<void> doChore(BuildContext context, WidgetRef ref, ChoreDay cd) async {
+  final c = cd.chore;
+  final store = ref.read(storeProvider);
+  final me = ref.read(currentMemberIdProvider);
+  final pet = ref.read(petsProvider).value?.where((p) => p.id == c.petId).firstOrNull;
+  final stations = ref.read(stationsProvider).value ?? const <Station>[];
+  final station = stations.where((s) => s.id == c.stationId).firstOrNull;
+  switch (ChoreKind.from(c.kind)) {
+    case ChoreKind.feed when pet != null:
+      return showFeedSheet(context, ref, pet);
+    case ChoreKind.feed when station != null:
+      return showStationPutDown(context, ref, stationId: station.id);
+    case ChoreKind.pickUp when pet != null:
+      return showPickUpSheet(context, ref, pet);
+    case ChoreKind.pickUp when station != null:
+      return showStationPickUp(context, ref, [station]);
+    case ChoreKind.walk when pet != null:
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => WalkScreen(petId: pet.id)));
+      return;
+    case ChoreKind.meds when pet != null:
+      return showMedSheet(context, ref, pet);
+    case ChoreKind.water when pet != null:
+    case ChoreKind.litter when pet != null:
+      final t = c.kind == ChoreKind.water.key ? HealthType.water : HealthType.litter;
+      final e = HealthEvent(petId: pet.id, type: t.key, memberId: me);
+      store.logHealth([e], const []);
+      showLogged(context, ref, '${t.emoji} ${t.label}', Col.health, [e]);
+      return;
+    default:
+      final m = store.markChore(c, cd.day, memberId: me);
+      final messenger = ScaffoldMessenger.of(context);
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Done at ${formatTime(m.timestamp)}'),
+          action: SnackBarAction(label: 'Undo', onPressed: () => store.clearChoreMarks(c, cd.day)),
         ),
-      ),
-    );
-    if (!context.mounted) return;
-    switch (action) {
-      case 'do':
-        await _doIt(context, cd);
-      case 'earlier':
-        final picked = await _pickWhoAndWhen(context, cd, doing, marked?.memberId ?? (cd.doers.length == 1 ? cd.doers.first : me), marked?.timestamp);
-        if (picked != null) store.markChore(cd.chore, cd.day, memberId: picked.$1, at: picked.$2);
-      case 'undo':
-        store.clearChoreMarks(cd.chore, cd.day);
-      case 'excuse':
-        store.markChore(cd.chore, cd.day, mark: ChoreMark.excused, memberId: me);
-      case 'edit':
-        await Navigator.push(context, MaterialPageRoute(builder: (_) => ChoreEditScreen(choreId: cd.chore.id)));
-    }
+      );
   }
+}
 
-  Future<(String?, int)?> _pickWhoAndWhen(BuildContext context, ChoreDay cd, List<Member> doing, String? who, int? at) {
-    final d = cd.day;
-    final now = DateTime.now();
-    // Default: due time that day, or now if that's still ahead.
-    var time = at ?? (cd.due < now.millisecondsSinceEpoch ? cd.due : now.millisecondsSinceEpoch);
-    var member = who;
-    return showModalBottomSheet<(String?, int)>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (c) => StatefulBuilder(
-        builder: (c, setLocal) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 12,
-              children: [
-                Text('Who did it?', style: Theme.of(c).textTheme.titleMedium),
-                MemberPicker(members: doing, selected: member, onChanged: (v) => setLocal(() => member = v)),
-                Text('When?', style: Theme.of(c).textTheme.titleMedium),
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.schedule),
-                  label: Text(formatDateTime(time)),
-                  onPressed: () async {
-                    final t = await showTimePicker(context: c, initialTime: TimeOfDay.fromDateTime(DateTime.fromMillisecondsSinceEpoch(time)));
-                    if (t != null) setLocal(() => time = DateTime(d.year, d.month, d.day, t.hour, t.minute).millisecondsSinceEpoch);
-                  },
-                ),
-                FilledButton(onPressed: () => Navigator.pop(c, (member, time)), child: const Text('Save')),
-              ],
+Future<void> choreActions(BuildContext context, WidgetRef ref, ChoreDay cd) async {
+  final head = isHeadOfHousehold(ref);
+  final members = ref.read(membersProvider).value ?? const <Member>[];
+  final doing = members.where((m) => m.chores).toList();
+  final names = {for (final m in members) m.id: m.name};
+  final store = ref.read(storeProvider);
+  final me = ref.read(currentMemberIdProvider);
+  final marked = (ref.read(choreMarksProvider).value ?? const <ChoreMark>[])
+      .where((m) => m.choreId == cd.chore.id && m.day == dayKey(cd.day) && m.mark != ChoreMark.validated)
+      .firstOrNull;
+  final action = await showModalBottomSheet<String>(
+    context: context,
+    showDragHandle: true,
+    builder: (c) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (cd.canValidate(me, head: head))
+            ListTile(
+              leading: const Icon(Icons.verified_outlined),
+              title: const Text('Check it was done'),
+              subtitle: Text('${cd.creditTo == null ? 'Its' : "${names[cd.creditTo] ?? '?'}'s"} ${cd.points} ⭐ count once it\'s checked'),
+              onTap: () => Navigator.pop(c, 'validate'),
             ),
+          if (cd.validated && (head || me == cd.validatedBy))
+            ListTile(leading: const Icon(Icons.remove_done), title: const Text('Take back the check'), onTap: () => Navigator.pop(c, 'unvalidate')),
+          if (!cd.state.finished)
+            ListTile(leading: const Icon(Icons.check_circle_outline), title: const Text('Do it now'), onTap: () => Navigator.pop(c, 'do')),
+          if (!cd.state.finished)
+            ListTile(
+              leading: const Icon(Icons.history),
+              title: const Text('It was done earlier'),
+              subtitle: const Text('Pick who did it and when'),
+              onTap: () => Navigator.pop(c, 'earlier'),
+            ),
+          if (marked != null && marked.mark == ChoreMark.done)
+            ListTile(leading: const Icon(Icons.schedule), title: const Text('Change who or when'), onTap: () => Navigator.pop(c, 'earlier')),
+          if (marked != null)
+            ListTile(
+              leading: const Icon(Icons.undo),
+              title: Text(marked.mark == ChoreMark.excused ? 'Not excused after all' : 'Not done after all'),
+              onTap: () => Navigator.pop(c, 'undo'),
+            ),
+          if (cd.state.finished && marked == null)
+            const ListTile(
+              leading: Icon(Icons.info_outline),
+              title: Text('Checked off by what was logged'),
+              subtitle: Text("To change it, edit or delete that entry on the pet's page."),
+            ),
+          if (head && !cd.state.finished)
+            ListTile(
+              leading: const Icon(Icons.beach_access_outlined),
+              title: const Text('Excuse for today'),
+              subtitle: const Text("Sick day, sleepover: it won't break a streak"),
+              onTap: () => Navigator.pop(c, 'excuse'),
+            ),
+          if (head) ListTile(leading: const Icon(Icons.edit_outlined), title: const Text('Edit this chore'), onTap: () => Navigator.pop(c, 'edit')),
+        ],
+      ),
+    ),
+  );
+  if (!context.mounted) return;
+  switch (action) {
+    case 'do':
+      await doChore(context, ref, cd);
+    case 'earlier':
+      final picked = await _pickWhoAndWhen(context, cd, doing, marked?.memberId ?? (cd.doers.length == 1 ? cd.doers.first : me), marked?.timestamp);
+      if (picked != null) store.markChore(cd.chore, cd.day, memberId: picked.$1, at: picked.$2);
+    case 'undo':
+      store.clearChoreMarks(cd.chore, cd.day);
+    case 'validate':
+      store.validateChore(cd.chore, cd.day, me!);
+    case 'unvalidate':
+      store.unvalidateChore(cd.chore, cd.day);
+    case 'excuse':
+      store.markChore(cd.chore, cd.day, mark: ChoreMark.excused, memberId: me);
+    case 'edit':
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => ChoreEditScreen(choreId: cd.chore.id)));
+  }
+}
+
+Future<(String?, int)?> _pickWhoAndWhen(BuildContext context, ChoreDay cd, List<Member> doing, String? who, int? at) {
+  final d = cd.day;
+  final now = DateTime.now();
+  // Default: due time that day, or now if that's still ahead.
+  var time = at ?? (cd.due < now.millisecondsSinceEpoch ? cd.due : now.millisecondsSinceEpoch);
+  var member = who;
+  return showModalBottomSheet<(String?, int)>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (c) => StatefulBuilder(
+      builder: (c, setLocal) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
+            children: [
+              Text('Who did it?', style: Theme.of(c).textTheme.titleMedium),
+              MemberPicker(members: doing, selected: member, onChanged: (v) => setLocal(() => member = v)),
+              Text('When?', style: Theme.of(c).textTheme.titleMedium),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.schedule),
+                label: Text(formatDateTime(time)),
+                onPressed: () async {
+                  final t = await showTimePicker(context: c, initialTime: TimeOfDay.fromDateTime(DateTime.fromMillisecondsSinceEpoch(time)));
+                  if (t != null) setLocal(() => time = DateTime(d.year, d.month, d.day, t.hour, t.minute).millisecondsSinceEpoch);
+                },
+              ),
+              FilledButton(onPressed: () => Navigator.pop(c, (member, time)), child: const Text('Save')),
+            ],
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
 String _scheduleLine(Chore c, Map<String, String> names) {
@@ -323,32 +348,55 @@ class _Stat extends StatelessWidget {
   );
 }
 
+/// "Done 7:30 AM by Sam", "late", and whether its points are waiting for a check.
+String choreStatusLine(ChoreDay cd, Map<String, String> names) {
+  final by = cd.doneBy != null ? ' by ${names[cd.doneBy] ?? '?'}' : '';
+  final stars = !cd.done
+      ? ''
+      : cd.validated
+      ? ' · +${cd.points} ⭐ (checked by ${names[cd.validatedBy] ?? '?'})'
+      : ' · ${cd.points} ⭐ waiting for a check';
+  return switch (cd.state) {
+    ChoreState.done => 'Done ${formatTime(cd.doneAt!)}$by$stars',
+    ChoreState.late => 'Done late ${formatTime(cd.doneAt!)}$by$stars',
+    ChoreState.excused => 'Excused',
+    ChoreState.upcoming => 'Due ${formatTime(cd.due)} · ${cd.chore.points} ⭐',
+    ChoreState.due => 'Due now (${formatTime(cd.due)}) · ${cd.chore.points} ⭐',
+    ChoreState.overdue => 'Overdue since ${formatTime(cd.due)}',
+  };
+}
+
 class _ChoreTile extends StatelessWidget {
-  const _ChoreTile({required this.cd, required this.title, required this.names, required this.showWho, required this.onTap});
+  const _ChoreTile({required this.cd, required this.title, required this.names, required this.showWho, this.showDay = false, required this.onTap});
   final ChoreDay cd;
   final String title;
   final Map<String, String> names;
-  final bool showWho;
+  final bool showWho, showDay;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final (icon, color, status) = switch (cd.state) {
-      ChoreState.done => ('✅', Colors.green, 'Done ${formatTime(cd.doneAt!)}${cd.doneBy != null ? ' by ${names[cd.doneBy] ?? '?'}' : ''} · +${cd.points} ⭐'),
-      ChoreState.late => ('☑️', Colors.orange, 'Done late ${formatTime(cd.doneAt!)}${cd.doneBy != null ? ' by ${names[cd.doneBy] ?? '?'}' : ''} · +${cd.points} ⭐'),
-      ChoreState.excused => ('🏖️', scheme.outline, 'Excused today'),
-      ChoreState.upcoming => ('⏳', scheme.outline, 'Due ${formatTime(cd.due)} · ${cd.chore.points} ⭐'),
-      ChoreState.due => ('👉', todayColor, 'Due now (${formatTime(cd.due)}) · ${cd.chore.points} ⭐'),
-      ChoreState.overdue => ('⏰', missedColor, 'Overdue since ${formatTime(cd.due)}'),
+    final (icon, color) = switch (cd.state) {
+      ChoreState.done || ChoreState.late when cd.awaitingCheck => ('✋', Colors.orange),
+      ChoreState.done => ('✅', Colors.green),
+      ChoreState.late => ('☑️', Colors.orange),
+      ChoreState.excused => ('🏖️', scheme.outline),
+      ChoreState.upcoming => ('⏳', scheme.outline),
+      ChoreState.due => ('👉', todayColor),
+      ChoreState.overdue => ('⏰', missedColor),
     };
     final who = cd.doers.map((id) => names[id] ?? '?').join(', ');
+    final isToday = dateOnly(DateTime.now()) == dateOnly(cd.day);
     return Card(
       color: cd.state.finished ? scheme.surfaceContainerLow : null,
       child: ListTile(
         leading: Text(icon, style: const TextStyle(fontSize: 26)),
         title: EmojiText(title, style: cd.state.finished ? TextStyle(color: scheme.onSurfaceVariant) : null),
-        subtitle: Text([if (showWho && who.isNotEmpty) who, status].join(' · '), style: TextStyle(color: color)),
+        subtitle: Text(
+          [if (showDay && !isToday) formatDate(cd.day), if (showWho && who.isNotEmpty) who, choreStatusLine(cd, names)].join(' · '),
+          style: TextStyle(color: color),
+        ),
         trailing: const Icon(Icons.more_vert),
         onTap: onTap,
       ),
@@ -538,7 +586,10 @@ class _ChoreEditScreenState extends ConsumerState<ChoreEditScreen> {
               icon: const Icon(Icons.schedule),
               label: Text(_minutesLabel(due)),
               onPressed: () async {
-                final t = await showTimePicker(context: context, initialTime: TimeOfDay(hour: due ~/ 60, minute: due % 60));
+                final t = await showTimePicker(
+                  context: context,
+                  initialTime: TimeOfDay(hour: due ~/ 60, minute: due % 60),
+                );
                 if (t != null) setState(() => due = t.hour * 60 + t.minute);
               },
             ),

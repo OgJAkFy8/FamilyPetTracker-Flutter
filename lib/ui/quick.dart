@@ -48,7 +48,7 @@ class QuickActions extends ConsumerWidget {
       () => open(FeedScreen(petId: pet.id)),
     );
     _Button b(String emoji, String label, VoidCallback onTap) => (emoji, label, onTap, null);
-    final pee = b('💧', 'Pee', () => health(HealthType.pee));
+    final pee = b(peeEmoji, 'Pee', () => health(HealthType.pee));
     final poop = b('💩', 'Poop', () => health(HealthType.poop));
     final vomit = b('🤢', 'Vomit', () => health(HealthType.vomit));
     final hairball = b('🧶', 'Hairball', () => health(HealthType.hairball));
@@ -90,7 +90,7 @@ Widget _grid(BuildContext context, List<_Button> buttons, {int columns = 4}) => 
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(emoji, style: const TextStyle(fontSize: 30)),
+              EmojiText(emoji, style: const TextStyle(fontSize: 30)),
               const SizedBox(height: 4),
               Text(label, style: Theme.of(context).textTheme.labelLarge),
             ],
@@ -138,7 +138,7 @@ void showLogged(BuildContext context, WidgetRef ref, String what, String col, Li
   messenger.showSnackBar(
     SnackBar(
       duration: const Duration(seconds: 6),
-      content: Text('Logged $what at ${formatTime(time)}${arrival == null ? '' : '\n🏠 Arrived ${formatTime(arrival.timestamp)}'}'),
+      content: EmojiText('Logged $what at ${formatTime(time)}${arrival == null ? '' : '\n🏠 Arrived ${formatTime(arrival.timestamp)}'}'),
       action: SnackBarAction(label: 'Change time', onPressed: () => editEntry(context, ref, col, records.first)),
       showCloseIcon: false,
     ),

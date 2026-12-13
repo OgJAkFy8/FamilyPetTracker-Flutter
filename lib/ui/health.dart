@@ -63,7 +63,7 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
                   child: Row(
                     children: [
-                      Expanded(child: Text('${t.emoji}  ${t.label}', style: Theme.of(context).textTheme.titleMedium)),
+                      Expanded(child: EmojiText('${t.emoji}  ${t.label}', style: Theme.of(context).textTheme.titleMedium)),
                       CountStepper(value: counts[t]!, onChanged: (v) => setState(() => counts[t] = v)),
                     ],
                   ),

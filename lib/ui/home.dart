@@ -187,7 +187,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         SizedBox(width: 76, child: Text(formatTime(a.$1), style: Theme.of(context).textTheme.bodySmall)),
-                        Expanded(child: Text(a.$2 + (a.$3 != null ? ' · ${a.$3}' : ''))),
+                        Expanded(child: EmojiText(a.$2 + (a.$3 != null ? ' · ${a.$3}' : ''))),
                       ],
                     ),
                   ),
@@ -242,7 +242,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     if (pet.outdoor) Text(presenceLine(lastPresence, now)),
                     if (pet.walks)
                       Text(lastWalk == null ? '🦮 No walks logged yet' : '🦮 Walked ${clockTime(lastWalk.timestamp + lastWalk.minutes * 60000, now)}'),
-                    if (sorted.isNotEmpty) Text('Today: ${sorted.map((e) => '${e.key.emoji}×${e.value}').join('  ')}'),
+                    if (sorted.isNotEmpty) EmojiText('Today: ${sorted.map((e) => '${e.key.emoji}×${e.value}').join('  ')}'),
                   ],
                 ),
               ),

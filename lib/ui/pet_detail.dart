@@ -241,7 +241,7 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
                     ? '🦮 No walks yet today'
                     : '🦮 Walked ${plural(walks.length, 'time')} · ${walkSummary(walks.fold(0, (a, w) => a + w.minutes), walks.fold(0, (a, w) => a + w.meters))}',
               ),
-            Text(sorted.isEmpty ? 'No health notes today' : sorted.map((e) => '${e.key.emoji} ${e.key.label} ×${e.value}').join('   ')),
+            EmojiText(sorted.isEmpty ? 'No health notes today' : sorted.map((e) => '${e.key.emoji} ${e.key.label} ×${e.value}').join('   ')),
             for (final d in meds..sort((a, b) => a.timestamp.compareTo(b.timestamp)))
               Text('${d.label} · ${formatTime(d.timestamp)}${names[d.memberId] != null ? ' by ${names[d.memberId]}' : ''}'),
           ],
@@ -279,7 +279,7 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(e.title, style: Theme.of(context).textTheme.titleSmall),
+                    EmojiText(e.title, style: Theme.of(context).textTheme.titleSmall),
                     Text(subtitle, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
                     if (e.notes.isNotEmpty) Text(e.notes),
                   ],

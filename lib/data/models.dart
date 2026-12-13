@@ -181,11 +181,15 @@ class Meal implements Record {
   );
 }
 
+/// There's no yellow drop emoji, so pee is written as a yellow circle in shared text,
+/// and the app draws a yellow drop wherever it appears (see EmojiText).
+const peeEmoji = '🟡';
+
 enum HealthType {
   vomit('VOMIT', 'Vomit', '🤢'),
   poop('POOP', 'Poop', '💩'),
   diarrhea('DIARRHEA', 'Diarrhea', '⚠️'),
-  pee('PEE', 'Pee', '💧'),
+  pee('PEE', 'Pee', peeEmoji),
   hairball('HAIRBALL', 'Hairball', '🧶'),
   other('OTHER', 'Other', '📝');
 

@@ -397,3 +397,32 @@ class LeftChips extends StatelessWidget {
     ],
   );
 }
+
+/// Text with emoji, where the pee marker is drawn as a yellow drop (blue is kept for water).
+class EmojiText extends StatelessWidget {
+  const EmojiText(this.text, {super.key, this.style});
+  final String text;
+  final TextStyle? style;
+  @override
+  Widget build(BuildContext context) {
+    if (!text.contains(peeEmoji)) return Text(text, style: style);
+    final base = DefaultTextStyle.of(context).style.merge(style);
+    final size = (base.fontSize ?? 14) * 1.15;
+    final parts = text.split(peeEmoji);
+    return Text.rich(
+      TextSpan(
+        children: [
+          for (final (i, p) in parts.indexed) ...[
+            if (i > 0)
+              WidgetSpan(
+                alignment: PlaceholderAlignment.middle,
+                child: Icon(Icons.water_drop, size: size, color: const Color(0xFFF2C21B)),
+              ),
+            TextSpan(text: p),
+          ],
+        ],
+      ),
+      style: style,
+    );
+  }
+}

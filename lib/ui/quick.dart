@@ -98,13 +98,17 @@ Widget _grid(BuildContext context, List<_Button> buttons, {int columns = 4}) => 
           borderRadius: BorderRadius.circular(16),
           onTap: onTap,
           onLongPress: onLong,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              EmojiText(emoji, style: const TextStyle(fontSize: 30)),
-              const SizedBox(height: 4),
-              Text(label, style: Theme.of(context).textTheme.labelLarge),
-            ],
+          // Shrinks to fit on small phones and with large text.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                EmojiText(emoji, style: const TextStyle(fontSize: 30)),
+                const SizedBox(height: 4),
+                Text(label, style: Theme.of(context).textTheme.labelLarge),
+              ],
+            ),
           ),
         ),
       ),

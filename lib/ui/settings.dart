@@ -403,6 +403,14 @@ class _ChoresSettings extends ConsumerWidget {
         if (notDoing.isEmpty) Text(members.isEmpty ? 'Add family members above first.' : 'Everyone is doing chores.', style: small),
         Wrap(spacing: 8, runSpacing: 4, children: [for (final m in notDoing) chip(m, false)]),
         if (isHead) Text('Tap a name to move it. Moving everyone out hides Chores again; past chores and points are kept.', style: small),
+        if (doing.isNotEmpty)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Kid look on this phone'),
+            subtitle: const Text('Big, bright screens: My jobs, Pets and My stars. Everything logged still goes in the pets\' history.'),
+            value: ref.watch(kidLookProvider),
+            onChanged: (v) => ref.read(kidLookProvider.notifier).set(v),
+          ),
         if (!isHead) Text('Only the head of household can change who does chores.', style: small),
       ],
     );

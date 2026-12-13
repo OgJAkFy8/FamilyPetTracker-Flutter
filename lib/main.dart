@@ -14,6 +14,7 @@ import 'state.dart';
 import 'ui/calendar.dart';
 import 'ui/chores.dart';
 import 'ui/home.dart';
+import 'ui/kid.dart';
 import 'ui/settings.dart';
 import 'ui/sign_in.dart';
 
@@ -173,6 +174,8 @@ class _MainTabsState extends ConsumerState<MainTabs> {
     }
     // Chores gets its own tab once someone is moved into Settings → Chores.
     final chores = ref.watch(choresOnProvider);
+    // A kid's phone gets its own big, bright look.
+    if (chores && ref.watch(kidLookProvider)) return const KidHome();
     final pages = [
       HomeScreen(onOpenSettings: () => setState(() => tab = chores ? 3 : 2)),
       if (chores) const ChoresScreen(),

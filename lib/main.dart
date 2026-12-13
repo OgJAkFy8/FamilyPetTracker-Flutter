@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'firebase_options.dart';
+import 'data/care_alerts.dart';
+import 'data/models.dart';
 import 'notifications.dart';
 import 'state.dart';
 import 'ui/calendar.dart';
@@ -99,10 +101,21 @@ class _MainTabsState extends ConsumerState<MainTabs> {
   }
 
   void _reschedule() {
+    final store = ref.read(storeProvider);
+    final stations = ref.read(stationsProvider).value ?? const [];
+    final now = nowMs();
     Notifications.instance.reschedule(
       ref.read(remindersProvider).value ?? const [],
       ref.read(petsProvider).value ?? const [],
       ref.read(currentMemberIdProvider),
+      careAlerts(
+        now: now,
+        pickup: ref.read(pickupSettingsProvider),
+        hasStations: stations.isNotEmpty,
+        foodDownOutside: stations.any((s) => store.lastFill(s.id, now).isNotEmpty),
+        pets: ref.read(petsProvider).value ?? const [],
+        meals: ref.read(mealsProvider).value ?? const [],
+      ),
     );
   }
 
@@ -115,6 +128,10 @@ class _MainTabsState extends ConsumerState<MainTabs> {
     });
     ref.listen(petsProvider, (_, _) => _reschedule());
     ref.listen(currentMemberIdProvider, (_, _) => _reschedule());
+    ref.listen(mealsProvider, (_, _) => _reschedule());
+    ref.listen(stationsProvider, (_, _) => _reschedule());
+    ref.listen(stationFeedingsProvider, (_, _) => _reschedule());
+    ref.listen(pickupSettingsProvider, (_, _) => _reschedule());
 
     final reminders = ref.list(remindersProvider);
     final badge = calendarBadgeColor(reminders);

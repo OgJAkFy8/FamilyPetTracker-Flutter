@@ -204,19 +204,19 @@ class PhotoField extends StatelessWidget {
 
 /// A count with − and + buttons.
 class CountStepper extends StatelessWidget {
-  const CountStepper({super.key, required this.value, required this.onChanged});
-  final int value;
+  const CountStepper({super.key, required this.value, required this.onChanged, this.step = 1});
+  final int value, step;
   final ValueChanged<int> onChanged;
   @override
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      IconButton(onPressed: value > 0 ? () => onChanged(value - 1) : null, icon: const Icon(Icons.remove_circle_outline)),
+      IconButton(onPressed: value > 0 ? () => onChanged(value - step) : null, icon: const Icon(Icons.remove_circle_outline)),
       SizedBox(
-        width: 24,
+        width: step > 1 ? 36 : 24,
         child: Text('$value', textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
       ),
-      IconButton(onPressed: () => onChanged(value + 1), icon: const Icon(Icons.add_circle_outline)),
+      IconButton(onPressed: () => onChanged(value + step), icon: const Icon(Icons.add_circle_outline)),
     ],
   );
 }

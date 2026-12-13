@@ -8,9 +8,11 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'data/care_alerts.dart';
 import 'data/insights.dart';
 import 'data/models.dart';
 import 'data/repo.dart';
+import 'data/sun.dart';
 
 final prefsProvider = Provider<SharedPreferences>((ref) => throw UnimplementedError('Set in main()'));
 final repoProvider = Provider<Repo>((ref) => Repo(FirebaseFirestore.instance));
@@ -49,6 +51,33 @@ final advancedModeProvider = NotifierProvider(() => _PrefNotifier<bool>('advance
 /// Feeding an outdoor pet logs its arrival this many minutes earlier, unless it was
 /// already marked as here. 0 turns it off.
 final arrivalLeadMinutesProvider = NotifierProvider(() => _PrefNotifier<int>('arrivalLeadMinutes', (p, k) => p.getInt(k) ?? 3, (p, k, v) => p.setInt(k, v)));
+
+NotifierProvider<_PrefNotifier<bool>, bool> _boolPref(String key, bool fallback) =>
+    NotifierProvider(() => _PrefNotifier<bool>(key, (p, k) => p.getBool(k) ?? fallback, (p, k, v) => p.setBool(k, v)));
+NotifierProvider<_PrefNotifier<int>, int> _intPref(String key, int fallback) =>
+    NotifierProvider(() => _PrefNotifier<int>(key, (p, k) => p.getInt(k) ?? fallback, (p, k, v) => p.setInt(k, v)));
+
+// The evening pick-up reminder. Kept on this phone only, including the city, which is
+// never uploaded.
+final pickupOnProvider = _boolPref('pickupOn', true);
+final pickupAtSunsetProvider = _boolPref('pickupAtSunset', false);
+final pickupTimeProvider = _intPref('pickupTime', 19 * 60);
+final pickupSunsetOffsetProvider = _intPref('pickupSunsetOffset', 60);
+final pickupCityProvider = _stringPref('pickupCity');
+final leftoverOnProvider = _boolPref('leftoverOn', false);
+final leftoverAfterProvider = _intPref('leftoverAfter', 60);
+
+final pickupSettingsProvider = Provider<PickupSettings>(
+  (ref) => PickupSettings(
+    on: ref.watch(pickupOnProvider),
+    atSunset: ref.watch(pickupAtSunsetProvider),
+    timeOfDay: ref.watch(pickupTimeProvider),
+    sunsetOffset: ref.watch(pickupSunsetOffsetProvider),
+    city: City.parse(ref.watch(pickupCityProvider) ?? ''),
+    leftover: ref.watch(leftoverOnProvider),
+    leftoverAfter: ref.watch(leftoverAfterProvider),
+  ),
+);
 
 final householdProvider = StreamProvider<Household?>((ref) {
   final hid = ref.watch(householdIdProvider);
@@ -301,6 +330,7 @@ class Store {
     Map<FoodType, String> foodIds = const {},
     Set<String> stationIds = const {},
     int? at,
+    bool dryHasMeds = false,
   }) {
     final meals = _list(mealsProvider).where((m) => m.petId == petId && m.foodId != null).toList()..sort((a, b) => b.timestamp.compareTo(a.timestamp));
     final feedingId = newId();
@@ -316,6 +346,7 @@ class Store {
           memberId: me,
           timestamp: time,
           feedingId: feedingId,
+          hasMeds: dryHasMeds && t == FoodType.dry,
         ),
     ];
     for (final m in saved) {
@@ -327,8 +358,8 @@ class Store {
 
   /// Picks up a pet's bowls at [at]: [eaten] is how much of each was eaten, by food
   /// type. A station bowl filled by the same feeding is picked up too.
-  void pickUp(String petId, int at, Map<FoodType, int> eaten) {
-    final bowls = bowlsDown(_list(mealsProvider).where((m) => m.petId == petId), at);
+  void pickUp(String petId, int at, Map<FoodType, int> eaten, {Set<FoodType>? only}) {
+    final bowls = bowlsDown(_list(mealsProvider).where((m) => m.petId == petId), at)..removeWhere((t, _) => only != null && !only.contains(t));
     final feedings = <String>{};
     bowls.forEach((type, bowl) {
       for (final (i, m) in bowl.indexed) {
@@ -341,8 +372,8 @@ class Store {
     final me = ref.read(currentMemberIdProvider);
     for (final s in _list(stationsProvider)) {
       final fill = lastFill(s.id, at);
-      if (fill.isEmpty || !feedings.contains(fill.first.feedingId)) continue;
-      for (final f in fill) {
+      if (only != null || fill.isEmpty || !fill.every((f) => feedings.contains(f.feedingId))) continue;
+      for (final f in fill.where((f) => !f.topOff)) {
         final q = eaten[FoodType.from(f.foodType)];
         if (q != null) _put(Col.stationFeedings, f.withQuarters(q));
       }
@@ -389,6 +420,7 @@ class Store {
     int? pickedUpAt,
     bool clearPickedUp = false,
     int? quartersEaten,
+    bool? hasMeds,
   }) {
     Json change(Record x) {
       final m = x.toMap();
@@ -406,6 +438,7 @@ class Store {
         map['pickedUpAt'] = pickedUpAt;
       }
       if (quartersEaten != null) map['quartersEaten'] = quartersEaten;
+      if (hasMeds != null) map['hasMeds'] = hasMeds;
     }
     _repo.saveMap(_hid, col, r.id, map);
     final feedingId = r.toMap()['feedingId'] as String?;
@@ -472,38 +505,88 @@ class Store {
   }
 
   /// The servings in the bowl at [before]: the newest fill at or before that time.
-  List<StationFeeding> lastFill(String stationId, int before) {
-    final fills = _list(stationFeedingsProvider).where((f) => f.stationId == stationId && f.timestamp <= before).toList()
-      ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
-    if (fills.isEmpty || fills.first.isCleared) return const [];
-    final id = fills.first.feedingId;
-    return fills.where((f) => f.feedingId == id).toList();
-  }
+  /// Everything in a station's bowls at [before], oldest first. Empty once picked up.
+  List<StationFeeding> lastFill(String stationId, int before) =>
+      stationBowls(_list(stationFeedingsProvider), stationId, before).values.expand((b) => b).toList()
+        ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
 
   /// All the bowls at these stations were picked up: the next fill starts from empty.
-  /// [eaten] is how much of each serving in the bowl was eaten, by serving id. A pet's
-  /// meal that filled the bowl is marked picked up too.
-  List<StationFeeding> clearStations(Iterable<String> stationIds, {int? time, Map<String, int> eaten = const {}}) {
+  /// [eaten] is how much of each food type was eaten. A pet's meal that filled the
+  /// bowl is marked picked up too.
+  List<StationFeeding> clearStations(Iterable<String> stationIds, {int? time, Map<FoodType, int> eaten = const {}}) {
     final me = ref.read(currentMemberIdProvider);
     final at = time ?? nowMs();
     final meals = _list(mealsProvider);
-    for (final id in stationIds) {
-      final fill = lastFill(id, at);
-      for (final f in fill) {
-        final q = eaten[f.id];
-        if (q != null) _put(Col.stationFeedings, f.withQuarters(q));
-        for (final m in meals.where((m) => m.feedingId == f.feedingId && m.foodType == f.foodType && m.pickedUpAt == null)) {
+    final ids = stationIds.toList();
+    for (final id in ids) {
+      stationBowls(_list(stationFeedingsProvider), id, at).forEach((type, bowl) {
+        final q = eaten[type];
+        // How much was eaten goes on the fresh serving; top-offs just close with it.
+        if (q != null) _put(Col.stationFeedings, bowl.first.withQuarters(q));
+        final feedings = {for (final f in bowl) f.feedingId};
+        for (final m in meals.where((m) => feedings.contains(m.feedingId) && m.foodType == type.key && m.pickedUpAt == null)) {
           _put(Col.meals, m.withResult(q ?? m.quartersEaten, m.liked, pickedUpAt: at));
         }
-      }
+      });
     }
     final saved = [
-      for (final id in stationIds) StationFeeding(stationId: id, feedingId: newId(), foodType: StationFeeding.cleared, memberId: me, timestamp: at),
+      for (final id in ids) StationFeeding(stationId: id, feedingId: newId(), foodType: StationFeeding.cleared, memberId: me, timestamp: at),
     ];
     for (final f in saved) {
       _put(Col.stationFeedings, f);
     }
     return saved;
+  }
+
+  /// Food put down (or topped off) at a station, with the pets seen there then. Uses the
+  /// food last served at that station, or anywhere, of each type.
+  (List<StationFeeding>, List<StationVisit>, List<PresenceEvent>) stationPutDown(
+    String stationId,
+    List<FoodType> types, {
+    bool topOff = false,
+    Set<String> seenPetIds = const {},
+    int? at,
+  }) {
+    final time = at ?? nowMs();
+    final me = ref.read(currentMemberIdProvider);
+    final fills = _list(stationFeedingsProvider).where((f) => f.foodId != null).toList()..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    final meals = _list(mealsProvider).where((m) => m.foodId != null).toList()..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    String? foodFor(FoodType t) =>
+        fills.where((f) => f.stationId == stationId && f.foodType == t.key).firstOrNull?.foodId ??
+        fills.where((f) => f.foodType == t.key).firstOrNull?.foodId ??
+        meals.where((m) => m.foodType == t.key).firstOrNull?.foodId;
+    final feedingId = newId();
+    final saved = [
+      for (final t in types)
+        StationFeeding(stationId: stationId, feedingId: feedingId, foodId: foodFor(t), foodType: t.key, topOff: topOff, memberId: me, timestamp: time),
+    ];
+    for (final f in saved) {
+      _put(Col.stationFeedings, f);
+    }
+    final visits = [
+      for (final id in seenPetIds) StationVisit(stationId: stationId, feedingId: feedingId, petId: id, memberId: me, timestamp: time),
+    ];
+    for (final v in visits) {
+      _put(Col.stationVisits, v);
+    }
+    final arrivals = [for (final id in seenPetIds) ?_autoArrive(id, time, me)];
+    return (saved, visits, arrivals);
+  }
+
+  /// Pets (and other animals) seen at a station, between feedings. Outdoor pets are
+  /// marked as arrived if they weren't already.
+  List<StationVisit> stationSeen(String stationId, {Set<String> petIds = const {}, Set<Visitor> others = const {}, int? at}) {
+    final time = at ?? nowMs();
+    final me = ref.read(currentMemberIdProvider);
+    final visits = [
+      for (final id in petIds) StationVisit(stationId: stationId, petId: id, memberId: me, timestamp: time),
+      for (final v in others) StationVisit(stationId: stationId, visitor: v.key, memberId: me, timestamp: time),
+    ];
+    logStationVisits(stationId, visits);
+    for (final id in petIds) {
+      _autoArrive(id, time, me);
+    }
+    return visits;
   }
 
   void fillStation({
@@ -541,7 +624,8 @@ class Store {
   /// Records who ate at a station, linked to the fill that was in the bowl at that time.
   void logStationVisits(String stationId, List<StationVisit> visits) {
     for (final v in visits) {
-      final fill = lastFill(stationId, v.timestamp).firstOrNull?.feedingId;
+      // Linked to the newest food put down there, so the station shows who came by after it.
+      final fill = lastFill(stationId, v.timestamp).lastOrNull?.feedingId;
       _put(
         Col.stationVisits,
         StationVisit(

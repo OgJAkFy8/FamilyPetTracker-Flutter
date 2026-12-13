@@ -4,11 +4,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/insights.dart';
 import '../data/models.dart';
 import '../state.dart';
 import '../util/format.dart';
 import 'feed.dart';
 import 'quick.dart';
+import 'station_sheets.dart';
 import 'widgets.dart';
 
 /// "🐾 Felix 👍" or "🦝 Raccoon".
@@ -18,12 +20,23 @@ String visitLabel(StationVisit v, Map<String, String> petNames) {
   return who + (v.liked ? ' 👍' : '');
 }
 
-/// "Filled 2 hours ago by Maya".
-String stationStatus(List<StationFeeding> fill, Map<String, String> memberNames, int now) {
-  if (fill.isEmpty) return 'Not filled yet';
-  final who = memberNames[fill.first.memberId];
-  if (fill.first.isCleared) return 'Empty · picked up ${clockTime(fill.first.timestamp, now)}${who != null ? ' by $who' : ''}';
-  return 'Filled ${clockTime(fill.first.timestamp, now)}${who != null ? ' by $who' : ''}';
+/// What's down at a station now: "Wet since 7:05 AM · Dry since 7:05 AM, topped off
+/// 3:10 PM", or when it was last picked up.
+String stationStatus(String stationId, List<StationFeeding> fills, Map<String, String> memberNames, int now) {
+  final bowls = stationBowls(fills, stationId, now);
+  if (bowls.isEmpty) {
+    final last = fillsOf(stationId, fills).firstOrNull;
+    if (last == null) return 'Nothing put down yet';
+    final who = memberNames[last.first.memberId];
+    return last.first.isCleared ? 'Empty · picked up ${clockTime(last.first.timestamp, now)}${who != null ? ' by $who' : ''}' : 'Empty';
+  }
+  return bowls.entries
+      .map(
+        (e) =>
+            '${e.key.label} since ${clockTime(e.value.first.timestamp, now)}'
+            '${e.value.length > 1 ? ', topped off ${clockTime(e.value.last.timestamp, now)}' : ''}',
+      )
+      .join(' · ');
 }
 
 /// Fills of a station, newest first, each a list of its servings.
@@ -172,35 +185,36 @@ class StationScreen extends ConsumerWidget {
         children: [
           Text(station.name, style: Theme.of(context).textTheme.headlineSmall),
           if (usual.isNotEmpty) Text('Usually: ${usual.join(', ')}', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
-          Text(stationStatus(fills.firstOrNull ?? const [], memberNames, nowMs())),
+          Text(stationStatus(stationId, ref.list(stationFeedingsProvider), memberNames, nowMs())),
           const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
                 child: FilledButton.icon(
-                  onPressed: () => open(StationFillScreen(stationId: stationId)),
+                  onPressed: () => showStationPutDown(context, ref, stationId: stationId),
                   icon: const Icon(Icons.restaurant),
-                  label: const Text('Fill bowl'),
+                  label: const Text('Put down'),
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: FilledButton.icon(
-                  onPressed: () => showVisitDialog(context, ref, station),
+                  onPressed: () => showSeenSheet(context, ref, stationId: stationId),
                   icon: const Icon(Icons.visibility),
-                  label: const Text('Who ate?'),
+                  label: const Text('Seen'),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 8),
           OutlinedButton.icon(
-            onPressed: fills.isEmpty || fills.first.first.isCleared ? null : () => showStationPickUp(context, ref, [station]),
+            onPressed: store.lastFill(stationId, nowMs()).isEmpty ? null : () => showStationPickUp(context, ref, [station]),
             icon: const Icon(Icons.cleaning_services_outlined),
             label: const Text('Picked up the bowls'),
           ),
+          TextButton(onPressed: () => open(StationFillScreen(stationId: stationId)), child: const Text('Fill with food details')),
           const SizedBox(height: 12),
-          if (fills.isEmpty) const EmptyState('🥣', 'Not filled yet', 'Tap "Fill bowl" when you put food down.'),
+          if (fills.isEmpty) const EmptyState('🥣', 'Nothing put down yet', 'Tap "Put down" when you put food out.'),
           if (early.isNotEmpty)
             Text('Seen before any fill: ${early.map((v) => visitLabel(v, petNames)).join(', ')}', style: Theme.of(context).textTheme.bodySmall),
           for (final fill in fills)
@@ -231,7 +245,7 @@ class StationScreen extends ConsumerWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  '${identical(fill, fills.first) ? 'In the bowl now · ' : ''}${formatDateTime(fill.first.timestamp)}',
+                                  '${fill.first.topOff ? 'Topped off · ' : ''}${formatDateTime(fill.first.timestamp)}',
                                   style: Theme.of(context).textTheme.titleSmall,
                                 ),
                                 if (memberNames[fill.first.memberId] != null)
@@ -266,12 +280,12 @@ class StationScreen extends ConsumerWidget {
                         builder: (_) {
                           final eaters = visits.where((v) => v.feedingId == fill.first.feedingId).toList();
                           if (eaters.isEmpty) {
-                            return Text('No one recorded eating yet', style: Theme.of(context).textTheme.bodySmall);
+                            return Text('No one seen yet', style: Theme.of(context).textTheme.bodySmall);
                           }
                           return Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const SectionLabel('Who ate'),
+                              const SectionLabel('Seen'),
                               for (final v in eaters)
                                 Row(
                                   children: [
@@ -307,134 +321,6 @@ class StationScreen extends ConsumerWidget {
       ),
     );
   }
-}
-
-/// Picking up the bowls at one or more stations: when, and how much was left in each.
-Future<void> showStationPickUp(BuildContext context, WidgetRef ref, List<Station> stations) async {
-  final store = ref.read(storeProvider);
-  final foods = {for (final f in ref.read(foodsProvider).value ?? const <Food>[]) f.id: f};
-  int? when;
-  final eaten = <String, int>{};
-  ScaffoldMessenger.of(context).hideCurrentSnackBar();
-  final saved = await showModalBottomSheet<bool>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    builder: (c) => StatefulBuilder(
-      builder: (c, setLocal) {
-        final at = when ?? nowMs();
-        final down = [for (final st in stations) (st, store.lastFill(st.id, at))].where((e) => e.$2.isNotEmpty).toList();
-        return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 12,
-            children: [
-              Text(stations.length == 1 ? 'Picked up at ${stations.first.name}' : 'Picked up all the bowls', style: Theme.of(c).textTheme.titleLarge),
-              Labeled('When', DateTimeField(value: when, onChanged: (v) => setLocal(() => when = v))),
-              if (down.isEmpty) const Text('No food was down at that time.'),
-              for (final (st, fill) in down) ...[
-                if (stations.length > 1) Text(st.name, style: Theme.of(c).textTheme.titleMedium),
-                Text('Put down ${formatDateTime(fill.first.timestamp)}', style: Theme.of(c).textTheme.bodySmall),
-                for (final f in fill)
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 4,
-                    children: [
-                      Text('${FoodType.from(f.foodType).label} · ${foods[f.foodId]?.description ?? 'Food'}', style: const TextStyle(fontWeight: FontWeight.w600)),
-                      LeftChips(eaten: eaten[f.id] ?? f.quartersEaten, onChanged: (q) => setLocal(() => eaten[f.id] = q)),
-                    ],
-                  ),
-              ],
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                spacing: 8,
-                children: [
-                  TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
-                  FilledButton(onPressed: down.isEmpty ? null : () => Navigator.pop(c, true), child: const Text('Save')),
-                ],
-              ),
-            ],
-          ),
-        );
-      },
-    ),
-  );
-  if (saved != true || !context.mounted) return;
-  final at = when ?? nowMs();
-  final ids = stations.where((st) => store.lastFill(st.id, at).isNotEmpty).map((st) => st.id);
-  store.clearStations(ids, time: at, eaten: eaten);
-  showMessage(context, '🧹 Picked up at ${formatTime(at)}. Tap it on the station to change.');
-}
-
-/// Tap the pets and other animals seen eating, with a 👍 for pets who went for it.
-Future<void> showVisitDialog(BuildContext context, WidgetRef ref, Station station) async {
-  final pets = [...ref.read(petsProvider).value ?? const <Pet>[]]
-    ..sort((a, b) => (station.petIdList.contains(a.id) ? 0 : 1).compareTo(station.petIdList.contains(b.id) ? 0 : 1));
-  final chosen = <String, bool>{}; // pet id to liked
-  final others = <Visitor>{};
-  int? when;
-  final saved = await showDialog<bool>(
-    context: context,
-    builder: (c) => StatefulBuilder(
-      builder: (c, setLocal) => AlertDialog(
-        title: Text('Who ate at ${station.name}?'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final p in pets)
-                Row(
-                  children: [
-                    Expanded(
-                      child: FilterChip(
-                        label: Text(p.name),
-                        selected: chosen.containsKey(p.id),
-                        onSelected: (on) => setLocal(() => on ? chosen[p.id] = false : chosen.remove(p.id)),
-                      ),
-                    ),
-                    if (chosen.containsKey(p.id))
-                      IconButton(
-                        tooltip: '${p.name} liked it',
-                        onPressed: () => setLocal(() => chosen[p.id] = !chosen[p.id]!),
-                        icon: Icon(chosen[p.id]! ? Icons.thumb_up : Icons.thumb_up_outlined),
-                      ),
-                  ],
-                ),
-              const SizedBox(height: 8),
-              Text('Other visitors', style: Theme.of(c).textTheme.titleSmall),
-              Wrap(
-                spacing: 8,
-                children: [
-                  for (final v in Visitor.values.where((v) => v != Visitor.pet))
-                    FilterChip(
-                      label: Text('${v.emoji} ${v.label}'),
-                      selected: others.contains(v),
-                      onSelected: (on) => setLocal(() => on ? others.add(v) : others.remove(v)),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              DateTimeField(value: when, onChanged: (v) => setLocal(() => when = v)),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-          FilledButton(onPressed: chosen.isEmpty && others.isEmpty ? null : () => Navigator.pop(c, true), child: const Text('Save')),
-        ],
-      ),
-    ),
-  );
-  if (saved != true) return;
-  final time = when ?? nowMs();
-  final me = ref.read(currentMemberIdProvider);
-  ref.read(storeProvider).logStationVisits(station.id, [
-    for (final e in chosen.entries) StationVisit(stationId: station.id, petId: e.key, liked: e.value, memberId: me, timestamp: time),
-    for (final v in others) StationVisit(stationId: station.id, visitor: v.key, memberId: me, timestamp: time),
-  ]);
 }
 
 class StationFillScreen extends ConsumerStatefulWidget {

@@ -112,6 +112,9 @@ class Meal implements Record {
 
   /// When the bowl was picked up; null while it's still down.
   final int? pickedUpAt;
+
+  /// Medicine was mixed into this serving (a medicated dry bowl gets picked up the next day).
+  final bool hasMeds;
   final bool liked;
   final String notes, foodType;
   Meal({
@@ -129,6 +132,7 @@ class Meal implements Record {
     this.foodType = 'DRY',
     this.feedingId,
     this.pickedUpAt,
+    this.hasMeds = false,
   }) : id = id ?? newId(),
        timestamp = timestamp ?? nowMs();
   factory Meal.fromDoc(String id, Json d) => Meal(
@@ -139,6 +143,7 @@ class Meal implements Record {
     portion: _i(d, 'portion', 4),
     topOff: _b(d, 'topOff'),
     pickedUpAt: (d['pickedUpAt'] as num?)?.toInt(),
+    hasMeds: _b(d, 'hasMeds'),
     liked: _b(d, 'liked'),
     photoPath: _sn(d, 'photoPath'),
     memberId: _sn(d, 'memberId'),
@@ -155,6 +160,7 @@ class Meal implements Record {
     'portion': portion,
     'topOff': topOff,
     'pickedUpAt': pickedUpAt,
+    'hasMeds': hasMeds,
     'liked': liked,
     'photoPath': photoPath,
     'memberId': memberId,
@@ -178,6 +184,7 @@ class Meal implements Record {
     foodType: foodType,
     feedingId: feedingId,
     pickedUpAt: pickedUpAt ?? this.pickedUpAt,
+    hasMeds: hasMeds,
   );
 }
 
@@ -363,6 +370,9 @@ class StationFeeding implements Record {
   final String stationId, feedingId, foodType, notes;
   final String? foodId, photoPath, memberId;
   final int quartersEaten, timestamp;
+
+  /// Added to food already in the bowl, rather than a fresh bowl.
+  final bool topOff;
   StationFeeding({
     String? id,
     required this.stationId,
@@ -374,6 +384,7 @@ class StationFeeding implements Record {
     this.memberId,
     this.notes = '',
     int? timestamp,
+    this.topOff = false,
   }) : id = id ?? newId(),
        timestamp = timestamp ?? nowMs();
   factory StationFeeding.fromDoc(String id, Json d) => StationFeeding(
@@ -387,10 +398,12 @@ class StationFeeding implements Record {
     memberId: _sn(d, 'memberId'),
     notes: _s(d, 'notes'),
     timestamp: _i(d, 'timestamp'),
+    topOff: _b(d, 'topOff'),
   );
   @override
   Json toMap() => {
     'stationId': stationId,
+    'topOff': topOff,
     'feedingId': feedingId,
     'foodId': foodId,
     'foodType': foodType,
@@ -416,6 +429,7 @@ class StationFeeding implements Record {
     memberId: memberId,
     notes: notes,
     timestamp: timestamp,
+    topOff: topOff,
   );
 }
 

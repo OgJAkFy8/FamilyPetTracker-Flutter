@@ -3,6 +3,7 @@
 import 'package:intl/intl.dart';
 
 import '../util/format.dart';
+import 'insights.dart';
 import 'models.dart';
 
 class ReportData {
@@ -62,7 +63,6 @@ String dayReport(ReportData d, DateTime day, {String? petId, bool full = false})
     String when(int t) => t >= start ? formatTime(t) : DateFormat('MMM d, h:mm a').format(DateTime.fromMillisecondsSinceEpoch(t));
     T? newest<T>(Iterable<T> xs, int Function(T) t) => xs.isEmpty ? null : xs.reduce((a, b) => t(a) >= t(b) ? a : b);
     for (final pet in pets) {
-      final last = newest(d.meals.where((m) => m.petId == pet.id && m.timestamp <= asOf), (m) => m.timestamp);
       final presence = newest(d.presence.where((p) => p.petId == pet.id && p.timestamp <= asOf), (p) => p.timestamp);
       final walk = newest(d.walks.where((w) => w.petId == pet.id && w.timestamp <= asOf), (w) => w.timestamp);
       final counts = <HealthType, int>{};
@@ -73,13 +73,8 @@ String dayReport(ReportData d, DateTime day, {String? petId, bool full = false})
       final sorted = counts.entries.toList()..sort((a, b) => a.key.index.compareTo(b.key.index));
       out.add('');
       if (petId == null) out.add(pet.name.toUpperCase());
-      out.add(
-        last == null
-            ? '🍽️ No meals logged yet'
-            : '🍽️ Fed ${when(last.timestamp)}'
-                  '${memberNames[last.memberId] != null ? ' by ${memberNames[last.memberId]}' : ''}'
-                  '${last.quartersEaten >= 0 ? ' · ${eatenLabel(last.quartersEaten)}' : ''}',
-      );
+      out.add(lastAteLine(lastAte(pet, d.meals, d.visits, d.stations, before: asOf), memberNames, when));
+      if (dryBowlLine(pet, d.meals, asOf) case final dry?) out.add(dry);
       if (pet.outdoor) {
         out.add(
           presence == null

@@ -107,7 +107,7 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
       for (final sm in stationMeals)
         _Entry(
           sm.visit.timestamp,
-          '🥣 Ate at ${sm.stationName}${sm.visit.liked ? '  👍' : ''}',
+          '${sm.servings.isEmpty ? '👀 Seen' : '🥣 Ate'} at ${sm.stationName}${sm.visit.liked ? '  👍' : ''}',
           Col.stationVisits,
           sm.visit,
           detail: [
@@ -169,6 +169,7 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
             names,
             now,
             walks: pet.walks ? walks.where((w) => w.timestamp >= startOfToday).toList() : null,
+            atStations: pet.outdoor ? stationMeals.where((sm) => sm.visit.feedingId != null && sm.visit.timestamp >= startOfToday).toList() : const [],
           ),
           if (upcoming.isNotEmpty) ...[
             const SizedBox(height: 12),
@@ -212,6 +213,7 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
     Map<String, String> names,
     int now, {
     List<Walk>? walks,
+    List<PetStationMeal> atStations = const [],
   }) {
     final feedings = meals.map((m) => m.feedingId ?? '${m.timestamp}').toSet().length;
     final last = meals.isEmpty ? null : meals.reduce((a, b) => a.timestamp > b.timestamp ? a : b);
@@ -230,6 +232,11 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
           spacing: 6,
           children: [
             const SectionLabel('Today'),
+            if (atStations.isNotEmpty)
+              Text(
+                '🍽️ At stations ${plural(atStations.length, 'time')} · last ${atStations.first.stationName} ${clockTime(atStations.first.visit.timestamp, now)}',
+              ),
+            if (atStations.isEmpty || meals.isNotEmpty)
             Text(
               last == null
                   ? '🍽️ Not fed yet today'

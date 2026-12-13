@@ -6,12 +6,14 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/insights.dart';
 import '../data/models.dart';
 import '../data/reminder_logic.dart';
 import '../state.dart';
 import '../util/format.dart';
 import 'pet_detail.dart';
 import 'report.dart';
+import 'station_sheets.dart';
 import 'stations.dart';
 import 'widgets.dart';
 
@@ -53,6 +55,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final walks = ref.list(walksProvider);
     final stations = ref.list(stationsProvider);
     final fills = ref.list(stationFeedingsProvider);
+    final store = ref.read(storeProvider);
     final foodNames = {for (final f in ref.list(foodsProvider)) f.id: f.name};
     final hours = ref.watch(fedWindowHoursProvider);
     final now = nowMs();
@@ -130,7 +133,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   _petTile(
                     context,
                     pet,
-                    lastMeal: newest(meals.where((m) => m.petId == pet.id), (m) => m.timestamp),
+                    ate: lastAte(pet, meals, visits, stations),
+                    dryLine: dryBowlLine(pet, meals, now),
                     lastPresence: newest(presence.where((p) => p.petId == pet.id), (p) => p.timestamp),
                     lastWalk: newest(walks.where((w) => w.petId == pet.id), (w) => w.timestamp),
                     healthToday: health.where((h) => h.petId == pet.id && h.timestamp >= startOfToday).toList(),
@@ -146,7 +150,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   Row(
                     children: [
                       const Expanded(child: SectionLabel('Feeding stations')),
-                      if (stations.length > 1)
+                      if (stations.isNotEmpty)
                         TextButton.icon(
                           onPressed: () => showStationPickUp(context, ref, stations),
                           icon: const Icon(Icons.cleaning_services_outlined, size: 18),
@@ -157,17 +161,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   for (final st in stations)
                     Builder(
                       builder: (_) {
-                        final fill = fillsOf(st.id, fills).firstOrNull ?? const <StationFeeding>[];
-                        final eaters = fill.isEmpty
+                        // Who has come by since the food went down.
+                        final down = store.lastFill(st.id, now);
+                        final since = down.isEmpty ? null : down.first.timestamp;
+                        final seenIds = <String>{};
+                        final eaters = since == null
                             ? const <StationVisit>[]
-                            : visits.where((v) => v.stationId == st.id && v.feedingId == fill.first.feedingId).toList();
+                            : (visits.where((v) => v.stationId == st.id && v.timestamp >= since).toList()..sort((a, b) => a.timestamp.compareTo(b.timestamp)))
+                                  .where((v) => seenIds.add(v.petId ?? v.visitor))
+                                  .toList();
                         return Card(
                           child: ListTile(
                             title: Text('🥣 ${st.name}', style: const TextStyle(fontWeight: FontWeight.w600)),
                             subtitle: Text(
                               [
-                                stationStatus(fill, names, now),
-                                if (eaters.isNotEmpty) 'Ate: ${eaters.map((v) => visitLabel(v, petNames)).join(', ')}',
+                                stationStatus(st.id, fills, names, now),
+                                if (eaters.isNotEmpty) 'Seen: ${eaters.map((v) => visitLabel(v, petNames)).join(', ')}',
                               ].join('\n'),
                             ),
                             onTap: () => open(StationScreen(stationId: st.id)),
@@ -200,7 +209,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget _petTile(
     BuildContext context,
     Pet pet, {
-    Meal? lastMeal,
+    LastAte? ate,
+    String? dryLine,
     PresenceEvent? lastPresence,
     Walk? lastWalk,
     required List<HealthEvent> healthToday,
@@ -233,12 +243,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   children: [
                     Text(pet.name, style: Theme.of(context).textTheme.titleLarge),
                     Text(
-                      lastMeal == null
-                          ? '🍽️ No meals logged yet'
-                          : '🍽️ Fed ${clockTime(lastMeal.timestamp, now)}'
-                                '${names[lastMeal.memberId] != null ? ' by ${names[lastMeal.memberId]}' : ''}'
-                                '${lastMeal.quartersEaten >= 0 ? ' · ${eatenLabel(lastMeal.quartersEaten)}' : ''}',
+                      lastAteLine(ate, names, (t) => clockTime(t, now)),
                     ),
+                    if (dryLine != null) Text(dryLine),
                     if (pet.outdoor) Text(presenceLine(lastPresence, now)),
                     if (pet.walks)
                       Text(lastWalk == null ? '🦮 No walks logged yet' : '🦮 Walked ${clockTime(lastWalk.timestamp + lastWalk.minutes * 60000, now)}'),

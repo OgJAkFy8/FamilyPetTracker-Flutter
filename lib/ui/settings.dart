@@ -14,6 +14,7 @@ import 'foods.dart';
 import 'pet_edit.dart';
 import 'sign_in.dart';
 import 'stations.dart';
+import 'pickup_settings.dart';
 import 'widgets.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -78,6 +79,9 @@ class SettingsScreen extends ConsumerWidget {
               );
             },
           ),
+          const SizedBox(height: 16),
+          const SectionLabel('Evening pick-up reminder'),
+          const PickupReminderSettings(),
           const SizedBox(height: 16),
           if (!isHead)
             const Card(
@@ -321,7 +325,9 @@ class _AboutTile extends StatelessWidget {
         contentPadding: EdgeInsets.zero,
         leading: const Text('🐾', style: TextStyle(fontSize: 28)),
         title: const Text('Pet Tracker'),
-        subtitle: Text(info == null ? '' : 'Version ${info.version} · Build ${info.buildNumber}'),
+        subtitle: Text(
+          info == null ? '' : 'Version ${info.version} · Build ${info.buildNumber}\nCity list from GeoNames (geonames.org), CC BY 4.0',
+        ),
       );
     },
   );

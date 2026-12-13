@@ -9,6 +9,7 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
+import 'data/care_alerts.dart';
 import 'data/models.dart';
 import 'data/reminder_logic.dart';
 
@@ -116,7 +117,8 @@ class Notifications {
   }
 
   /// Replaces every scheduled reminder with the coming occurrences of [reminders].
-  Future<void> reschedule(List<Reminder> reminders, List<Pet> pets, String? me) async {
+  /// [alerts] (evening pick-up, old dry bowls) ring on every phone.
+  Future<void> reschedule(List<Reminder> reminders, List<Pet> pets, String? me, [List<CareAlert> alerts = const []]) async {
     if (!_ready) return;
     final now = nowMs();
     final until = now + _daysAhead * 24 * 3600 * 1000;
@@ -130,10 +132,13 @@ class Notifications {
       }
     }
     upcoming.sort((a, b) => a.$1.compareTo(b.$1));
-    final chosen = upcoming.take(_maxScheduled).toList();
+    final chosenAlerts = alerts.where((a) => a.at > now).take(20).toList();
+    final chosen = upcoming.take(_maxScheduled - chosenAlerts.length).toList();
 
     // Skip the work if nothing changed since last time.
-    final key = chosen.map((e) => '${e.$2.id}@${e.$1}:${e.$2.title}:${names[e.$2.petId]}:${e.$2.notes}').join(',');
+    final key =
+        chosen.map((e) => '${e.$2.id}@${e.$1}:${e.$2.title}:${names[e.$2.petId]}:${e.$2.notes}').join(',') +
+        chosenAlerts.map((a) => '|${a.at}:${a.title}').join();
     if (key == _lastKey) return;
     _lastKey = key;
 
@@ -165,6 +170,27 @@ class Notifications {
         title: '${kind.emoji} ${r.title}',
         body: details.isEmpty ? kind.label : details,
         payload: '${r.id}|$at',
+      );
+    }
+    for (var i = 0; i < chosenAlerts.length; i++) {
+      final a = chosenAlerts[i];
+      await _plugin.zonedSchedule(
+        id: 1000 + i,
+        scheduledDate: tz.TZDateTime.fromMillisecondsSinceEpoch(tz.local, a.at),
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'care',
+            'Bowls to pick up',
+            channelDescription: 'Evening pick-up of outdoor bowls, and dry food that has been down too long',
+            importance: Importance.high,
+            priority: Priority.high,
+          ),
+          iOS: DarwinNotificationDetails(),
+        ),
+        androidScheduleMode: mode,
+        title: a.title,
+        body: a.body,
+        payload: 'care|pickup|${a.at}',
       );
     }
   }

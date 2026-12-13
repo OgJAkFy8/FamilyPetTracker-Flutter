@@ -1,5 +1,6 @@
 // Figures worked out from the records: favorite foods and what a pet ate at stations.
 
+import '../util/format.dart';
 import 'models.dart';
 
 class FoodScore {
@@ -115,4 +116,75 @@ Map<FoodType, List<Meal>> bowlsDown(Iterable<Meal> petMeals, int at) {
     if (bowl.isNotEmpty) bowls[type] = bowl.reversed.toList();
   }
   return bowls;
+}
+
+/// What's in a station's bowls at [at], by food type: the newest fresh serving of each
+/// type and any top-offs since, oldest first. Picking up the bowls empties them all.
+Map<FoodType, List<StationFeeding>> stationBowls(Iterable<StationFeeding> fills, String stationId, int at) {
+  final recent = fills.where((f) => f.stationId == stationId && f.timestamp <= at).toList()
+    ..sort((a, b) {
+      final c = b.timestamp.compareTo(a.timestamp);
+      // A pick-up logged at the same minute as a fill counts as after it.
+      if (c != 0) return c;
+      return (b.isCleared ? 1 : 0) - (a.isCleared ? 1 : 0);
+    });
+  final bowls = <FoodType, List<StationFeeding>>{};
+  final closed = <FoodType>{};
+  for (final f in recent) {
+    if (f.isCleared) break;
+    final type = FoodType.from(f.foodType);
+    if (closed.contains(type)) continue;
+    bowls.putIfAbsent(type, () => []).add(f);
+    if (!f.topOff) closed.add(type);
+  }
+  return {for (final e in bowls.entries) e.key: e.value.reversed.toList()};
+}
+
+/// The newest sign a pet ate: a meal, or being seen at a station while food was down.
+/// Station sightings only count for outdoor pets, who eat from shared dishes.
+class LastAte {
+  final int time;
+  final String? memberId, stationName;
+  final Meal? meal;
+  const LastAte(this.time, this.memberId, {this.meal, this.stationName});
+}
+
+LastAte? lastAte(Pet pet, Iterable<Meal> meals, Iterable<StationVisit> visits, List<Station> stations, {int? before}) {
+  bool ok(int t) => before == null || t <= before;
+  Meal? meal;
+  for (final m in meals.where((m) => m.petId == pet.id && ok(m.timestamp))) {
+    if (meal == null || m.timestamp > meal.timestamp) meal = m;
+  }
+  StationVisit? visit;
+  if (pet.outdoor) {
+    for (final v in visits.where((v) => v.petId == pet.id && v.feedingId != null && ok(v.timestamp))) {
+      if (visit == null || v.timestamp > visit.timestamp) visit = v;
+    }
+  }
+  if (visit != null && (meal == null || visit.timestamp > meal.timestamp)) {
+    final name = stations.where((s) => s.id == visit!.stationId).firstOrNull?.name ?? 'a station';
+    return LastAte(visit.timestamp, visit.memberId, stationName: name);
+  }
+  return meal == null ? null : LastAte(meal.timestamp, meal.memberId, meal: meal);
+}
+
+/// "Fed 7:05 AM by Erik · ate ¼" or "At Porch 7:05 AM by Erik".
+String lastAteLine(LastAte? a, Map<String, String> memberNames, String Function(int) time) {
+  if (a == null) return '🍽️ No meals logged yet';
+  final by = memberNames[a.memberId] != null ? ' by ${memberNames[a.memberId]}' : '';
+  if (a.stationName != null) return '🍽️ At ${a.stationName} ${time(a.time)}$by';
+  final q = a.meal!.quartersEaten;
+  return '🍽️ Fed ${time(a.time)}$by${q >= 0 ? ' · ${eatenLabel(q)}' : ''}';
+}
+
+
+/// "Dry down 26 h" for an indoor pet's dry bowl, with 💊 if medicine is in it; null if
+/// none is down.
+String? dryBowlLine(Pet pet, Iterable<Meal> meals, int now) {
+  if (pet.outdoor) return null;
+  final bowl = bowlsDown(meals.where((m) => m.petId == pet.id), now)[FoodType.dry];
+  if (bowl == null) return null;
+  final hours = ((now - bowl.first.timestamp) / 3600000).floor();
+  final age = hours < 48 ? '$hours h' : '${(hours / 24).floor()} days';
+  return '🥣 Dry down $age${bowl.any((m) => m.hasMeds) ? ' 💊' : ''}';
 }

@@ -122,7 +122,7 @@ Future<void> showStationPutDown(BuildContext context, WidgetRef ref, {String? st
   final who = pets.where((p) => seen.contains(p.id)).map((p) => p.name).join(', ');
   _undoNote(
     context,
-    '${topOff ? 'Topped off' : 'Put down'} ${types.map((t) => t.label.toLowerCase()).join(' + ')} at $name'
+    '${fedLabel(types.map((t) => t.key), topOff: topOff)} at $name'
     '${who.isEmpty ? '' : ' · seen: $who'}',
     () {
       store.undo(Col.stationFeedings, fills.map((f) => f.id));

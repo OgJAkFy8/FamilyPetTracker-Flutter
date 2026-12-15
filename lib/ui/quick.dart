@@ -235,14 +235,14 @@ Future<void> showFeedSheet(BuildContext context, WidgetRef ref, Pet pet) async {
     final time = when ?? nowMs();
     store.pickUp(pet.id, time, left, only: {type});
     final (saved, arrival) = store.quickFeed(pet.id, [type], foodIds: {type: food.id}, stationIds: at, at: time, dryHasMeds: meds);
-    showLogged(context, ref, '🍽️ ${food.name}', Col.meals, saved, arrival: arrival);
+    showLogged(context, ref, '🍽️ ${fedLabel([type.key])}', Col.meals, saved, arrival: arrival);
     return;
   }
   final (types, topOff, label) = switch (choice) {
-    0 => ([FoodType.wet, FoodType.dry], false, '🍽️ Wet + fresh dry'),
-    1 => ([FoodType.dry], false, '🥣 Fresh dry'),
-    2 => ([FoodType.wet], false, '🥫 Wet'),
-    _ => ([FoodType.dry], true, '➕ Top off'),
+    0 => ([FoodType.wet, FoodType.dry], false, '🍽️ Fed wet and dry'),
+    1 => ([FoodType.dry], false, '🍽️ Fed dry'),
+    2 => ([FoodType.wet], false, '🍽️ Fed wet'),
+    _ => ([FoodType.dry], true, '➕ Topped off dry'),
   };
   final time = when ?? nowMs();
   if (!topOff) store.pickUp(pet.id, time, left, only: types.toSet());
@@ -472,7 +472,7 @@ Future<void> editEntry(BuildContext context, WidgetRef ref, String col, Record r
     notes: text,
     pickedUpAt: pickedUp,
     clearPickedUp: isMeal && pickedUp == null,
-    quartersEaten: isMeal && eaten != notChecked ? eaten : null,
+    quartersEaten: isMeal ? eaten : null,
     hasMeds: isMeal ? hasMeds : null,
   );
 }

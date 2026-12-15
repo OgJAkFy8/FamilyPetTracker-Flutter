@@ -62,4 +62,10 @@ void main() {
     // No city yet: the set time.
     expect(const PickupSettings(atSunset: true).pickupOn(DateTime(2026, 12, 21)), DateTime(2026, 12, 21, 19));
   });
+
+  test('feeding headlines are the same everywhere', () {
+    expect(fedLabel(['WET', 'DRY']), 'Fed wet and dry');
+    expect(fedLabel(['DRY']), 'Fed dry');
+    expect(fedLabel(['DRY'], topOff: true), 'Topped off dry');
+  });
 }

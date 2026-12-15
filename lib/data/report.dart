@@ -44,10 +44,13 @@ String dayReport(ReportData d, DateTime day, {String? petId, bool full = false})
   final stationNames = {for (final s in d.stations) s.id: s.name};
   final pets = petId == null ? ([...d.pets]..sort((a, b) => a.createdAt.compareTo(b.createdAt))) : d.pets.where((p) => p.id == petId).toList();
 
-  String food(Meal m) {
-    final f = foods[m.foodId];
-    final type = FoodType.from(m.foodType).label.toLowerCase();
-    return f == null ? type : '$type (${f.name}${f.flavor.isNotEmpty ? ', ${f.flavor}' : ''})';
+  // The food is a detail after the headline: "Fed wet and dry (Tuna, Chicken + Kibble)".
+  String foodsOf(List<Meal> g) {
+    final names = [
+      for (final m in g)
+        if (foods[m.foodId] case final f?) '${f.name}${f.flavor.isNotEmpty ? ', ${f.flavor}' : ''}',
+    ];
+    return names.isEmpty ? '' : ' (${names.join(' + ')})';
   }
 
   String note(String n) => n.trim().isEmpty ? '' : ' – ${n.trim()}';
@@ -103,7 +106,7 @@ String dayReport(ReportData d, DateTime day, {String? petId, bool full = false})
       final at = fedAt[g.first.feedingId];
       lines.add((
         g.first.timestamp,
-        '${g.first.topOff ? '➕ Topped off' : '🍽️ Put down'} ${g.map(food).join(' + ')}${at == null ? '' : ' at ${at.join(' and ')}'}${note(g.first.notes)}',
+        '${g.first.topOff ? '➕' : '🍽️'} ${fedLabel(g.map((m) => m.foodType), topOff: g.first.topOff)}${foodsOf(g)}${at == null ? '' : ' at ${at.join(' and ')}'}${note(g.first.notes)}',
       ));
     }
     for (final m in meals.where((m) => m.pickedUpAt != null && !m.topOff && inDay(m.pickedUpAt!))) {

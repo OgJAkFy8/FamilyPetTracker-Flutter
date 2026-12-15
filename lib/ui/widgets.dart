@@ -392,7 +392,7 @@ class LeftChips extends StatelessWidget {
     spacing: 6,
     runSpacing: 4,
     children: [
-      for (final (q, label) in const [(4, 'Empty'), (3, '¼ left'), (2, '½ left'), (1, '¾ left'), (0, 'Untouched')])
+      for (final (q, label) in const [(notChecked, 'Not sure'), (4, 'Empty'), (3, '¼ left'), (2, '½ left'), (1, '¾ left'), (0, 'Untouched')])
         ChoiceChip(label: Text(label), selected: eaten == q, onSelected: (_) => onChanged(q)),
     ],
   );

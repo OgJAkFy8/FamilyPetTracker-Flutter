@@ -56,7 +56,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final stations = ref.list(stationsProvider);
     final fills = ref.list(stationFeedingsProvider);
     final store = ref.read(storeProvider);
-    final foodNames = {for (final f in ref.list(foodsProvider)) f.id: f.name};
     final hours = ref.watch(fedWindowHoursProvider);
     final now = nowMs();
     final fedSince = now - hours * 3600 * 1000;
@@ -81,7 +80,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       final where = fedAt['${g.first.petId}|${g.first.feedingId}'];
       activity.add((
         g.first.timestamp,
-        '${petNames[g.first.petId] ?? '?'}: ${g.first.topOff ? 'topped off' : 'fed'} ${g.map((m) => foodNames[m.foodId] ?? FoodType.from(m.foodType).label.toLowerCase()).join(' + ')}'
+        '${petNames[g.first.petId] ?? '?'}: ${fedLabel(g.map((m) => m.foodType), topOff: g.first.topOff).toLowerCase()}'
             '${where == null ? '' : ' at ${where.join(' and ')}'}',
         names[g.first.memberId],
       ));

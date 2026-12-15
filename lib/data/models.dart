@@ -96,6 +96,18 @@ enum FoodType {
   static FoodType from(String? k) => values.firstWhere((v) => v.key == k, orElse: () => dry);
 }
 
+/// The headline for a feeding, the same everywhere: "Fed wet and dry", "Fed dry",
+/// "Topped off dry". Which food it was is a detail.
+String fedLabel(Iterable<String> foodTypes, {bool topOff = false}) {
+  final types = foodTypes.map((k) => FoodType.from(k)).toSet();
+  final names = [
+    for (final t in const [FoodType.wet, FoodType.dry, FoodType.treat])
+      if (types.contains(t)) t.label.toLowerCase(),
+  ];
+  final what = names.length <= 1 ? names.join() : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
+  return '${topOff ? 'Topped off' : 'Fed'} $what';
+}
+
 /// One serving of one food. Dry and wet served together share a feedingId and timestamp.
 class Meal implements Record {
   @override

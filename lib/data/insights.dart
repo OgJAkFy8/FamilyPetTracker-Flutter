@@ -188,3 +188,12 @@ String? dryBowlLine(Pet pet, Iterable<Meal> meals, int now) {
   final age = hours < 48 ? '$hours h' : '${(hours / 24).floor()} days';
   return '🥣 Dry down $age${bowl.any((m) => m.hasMeds) ? ' 💊' : ''}';
 }
+
+/// Meals grouped into feedings (the servings put down together), newest first.
+List<List<Meal>> feedingsOf(Iterable<Meal> meals) {
+  final groups = <String, List<Meal>>{};
+  for (final m in meals) {
+    groups.putIfAbsent(m.feedingId ?? m.id, () => []).add(m);
+  }
+  return groups.values.toList()..sort((a, b) => b.first.timestamp.compareTo(a.first.timestamp));
+}

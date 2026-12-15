@@ -108,9 +108,6 @@ final walksProvider = _collection(Col.walks, Walk.fromDoc);
 final choresProvider = _collection(Col.chores, Chore.fromDoc);
 final choreMarksProvider = _collection(Col.choreMarks, ChoreMark.fromDoc);
 
-/// This phone uses the kid-friendly look (when Chores is on).
-final kidLookProvider = _boolPref('kidLook', false);
-
 /// Chores is on once the head of household has moved someone into Settings → Chores.
 final choresOnProvider = Provider<bool>((ref) => (ref.watch(membersProvider).value ?? const <Member>[]).any((m) => m.chores));
 

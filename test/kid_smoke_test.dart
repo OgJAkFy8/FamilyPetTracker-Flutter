@@ -13,7 +13,7 @@ void main() {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.75;
     addTearDown(tester.view.reset);
-    SharedPreferences.setMockInitialValues({'currentMemberId': 'mia', 'kidLook': true});
+    SharedPreferences.setMockInitialValues({'currentMemberId': 'mia'});
     final prefs = await SharedPreferences.getInstance();
     final yesterday = DateTime.now().subtract(const Duration(days: 1));
     final created = DateTime(yesterday.year, yesterday.month, yesterday.day).millisecondsSinceEpoch;
@@ -46,6 +46,8 @@ void main() {
             stationFeedingsProvider.overrideWith((ref) => Stream.value(const <StationFeeding>[])),
             stationVisitsProvider.overrideWith((ref) => Stream.value(const <StationVisit>[])),
             foodsProvider.overrideWith((ref) => Stream.value(const <Food>[])),
+            remindersProvider.overrideWith((ref) => Stream.value(const <Reminder>[])),
+            presenceProvider.overrideWith((ref) => Stream.value(const <PresenceEvent>[])),
           ],
           child: MaterialApp(
             home: Consumer(
@@ -75,6 +77,9 @@ void main() {
     await tester.tap(find.text('Pets'));
     await tester.pumpAndSettle();
     expect(find.text('Frankie'), findsOneWidget);
+
+    await tester.tap(find.text('Calendar'));
+    await tester.pumpAndSettle();
 
     // Once checked, Sam's stars count.
     marks.add(ChoreMark(choreId: 'c2', day: dayKey(DateTime.now()), mark: ChoreMark.validated, memberId: 'mia'));

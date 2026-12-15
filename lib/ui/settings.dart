@@ -56,7 +56,9 @@ class SettingsScreen extends ConsumerWidget {
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Advanced mode'),
-          subtitle: const Text('Off: Feed is one tap (Dry, Wet, Wet + Dry, Top off). On: Feed opens the full form with foods, portions, meds and how much of the last meal was eaten.'),
+          subtitle: const Text(
+            'Off (Basic): the big, simple look, and Feed is one tap (Dry, Wet, Wet + Dry, Top off). On: the regular screens, and Feed opens the full form with foods, portions, meds and how much of the last meal was eaten.',
+          ),
           value: ref.watch(advancedModeProvider),
           onChanged: (v) => ref.read(advancedModeProvider.notifier).set(v),
         ),
@@ -403,14 +405,6 @@ class _ChoresSettings extends ConsumerWidget {
         if (notDoing.isEmpty) Text(members.isEmpty ? 'Add family members above first.' : 'Everyone is doing chores.', style: small),
         Wrap(spacing: 8, runSpacing: 4, children: [for (final m in notDoing) chip(m, false)]),
         if (isHead) Text('Tap a name to move it. Moving everyone out hides Chores again; past chores and points are kept.', style: small),
-        if (doing.isNotEmpty)
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Kid look on this phone'),
-            subtitle: const Text('Big, bright screens: My jobs, Pets and My stars. Everything logged still goes in the pets\' history.'),
-            value: ref.watch(kidLookProvider),
-            onChanged: (v) => ref.read(kidLookProvider.notifier).set(v),
-          ),
         if (!isHead) Text('Only the head of household can change who does chores.', style: small),
       ],
     );

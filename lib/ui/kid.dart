@@ -1,6 +1,6 @@
-// The kid-friendly look: big, bright and simple. Turned on per phone in Settings →
-// Chores. Three tabs: my jobs for today, the pets (with their one-tap buttons), and
-// my stars. It reads and writes the same household data as the regular look, so
+// The kid-friendly look: big, bright and simple. It's the Basic mode look (Advanced
+// mode keeps the regular screens). Tabs: the pets (with their one-tap buttons) and
+// feeding stations, the calendar, and for someone doing chores, my jobs and my stars. It reads and writes the same household data as the regular look, so
 // everything a kid logs still shows up in the pet's history and the vet report.
 
 import 'dart:async';
@@ -13,10 +13,12 @@ import '../data/models.dart';
 import '../data/reminder_logic.dart';
 import '../state.dart';
 import '../util/format.dart';
+import 'calendar.dart';
 import 'chores.dart';
 import 'pet_detail.dart';
 import 'quick.dart';
 import 'settings.dart';
+import 'stations.dart';
 import 'widgets.dart';
 
 /// Bright colors, rounder shapes and bigger text.
@@ -64,36 +66,57 @@ class _KidHomeState extends ConsumerState<KidHome> {
     final members = ref.list(membersProvider);
     final me = members.where((m) => m.id == ref.watch(currentMemberIdProvider)).firstOrNull;
     final open = ref.watch(myOpenChoresProvider);
+    // My jobs and My stars only for someone who does chores.
+    final jobs = me != null && me.chores && ref.watch(choresOnProvider);
+    Widget icon(String emoji) => Text(emoji, style: const TextStyle(fontSize: 28));
+    final pages = <(String, Widget, Widget)>[
+      if (jobs)
+        (
+          'My jobs',
+          Badge(isLabelVisible: open > 0, label: Text('$open'), child: icon('🧹')),
+          _MyJobs(me: me),
+        ),
+      ('Pets', icon('🐾'), const _Pets()),
+      if (jobs) ('My stars', icon('⭐'), _MyStars(me: me)),
+      // Regular-size text: the calendar grid is laid out for it.
+      (
+        'Calendar',
+        icon('📅'),
+        Builder(
+          builder: (context) => Theme(data: ThemeData(colorScheme: Theme.of(context).colorScheme), child: const CalendarScreen()),
+        ),
+      ),
+    ];
+    if (tab >= pages.length) tab = 0;
+    // The calendar has its own title bar.
+    final onCalendar = pages[tab].$1 == 'Calendar';
     return Theme(
       data: kidTheme(Theme.of(context).brightness),
       child: Builder(
         builder: (context) => Scaffold(
-          appBar: AppBar(
-            title: Text(me == null ? 'Hi there! 👋' : 'Hi ${me.name}! 👋', style: Theme.of(context).textTheme.headlineSmall),
-            actions: [
-              IconButton(
-                tooltip: 'Settings',
-                icon: const Icon(Icons.settings_outlined),
-                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen())),
-              ),
-            ],
-          ),
-          body: me == null
+          appBar: onCalendar && me != null
+              ? null
+              : AppBar(
+                  title: Text(me == null ? 'Hi there! 👋' : 'Hi ${me.name}! 👋', style: Theme.of(context).textTheme.headlineSmall),
+                  actions: [
+                    IconButton(
+                      tooltip: 'Settings',
+                      icon: const Icon(Icons.settings_outlined),
+                      onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen())),
+                    ),
+                  ],
+                ),
+          body: me == null && members.isNotEmpty
               ? _WhoAreYou(members: members)
-              : IndexedStack(index: tab, children: [_MyJobs(me: me), const _Pets(), _MyStars(me: me)]),
-          bottomNavigationBar: NavigationBar(
-            height: 76,
-            selectedIndex: tab,
-            onDestinationSelected: (i) => setState(() => tab = i),
-            destinations: [
-              NavigationDestination(
-                icon: Badge(isLabelVisible: open > 0, label: Text('$open'), child: const Text('🧹', style: TextStyle(fontSize: 28))),
-                label: 'My jobs',
-              ),
-              const NavigationDestination(icon: Text('🐾', style: TextStyle(fontSize: 28)), label: 'Pets'),
-              const NavigationDestination(icon: Text('⭐', style: TextStyle(fontSize: 28)), label: 'My stars'),
-            ],
-          ),
+              : IndexedStack(index: tab, children: [for (final p in pages) p.$3]),
+          bottomNavigationBar: me == null && members.isNotEmpty
+              ? null
+              : NavigationBar(
+                  height: 76,
+                  selectedIndex: tab,
+                  onDestinationSelected: (i) => setState(() => tab = i),
+                  destinations: [for (final (label, i, _) in pages) NavigationDestination(icon: i, label: label)],
+                ),
         ),
       ),
     );
@@ -109,7 +132,7 @@ class _WhoAreYou extends ConsumerWidget {
     children: [
       Text('Who are you?', style: Theme.of(context).textTheme.headlineMedium, textAlign: TextAlign.center),
       const SizedBox(height: 16),
-      for (final m in members.where((m) => m.chores))
+      for (final m in members)
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: FilledButton(onPressed: () => ref.read(currentMemberIdProvider.notifier).set(m.id), child: Text(m.name)),
@@ -254,6 +277,10 @@ class _Pets extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final pets = ref.list(petsProvider)..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    final stations = ref.list(stationsProvider);
+    final fills = ref.list(stationFeedingsProvider);
+    final names = {for (final m in ref.list(membersProvider)) m.id: m.name};
+    final now = nowMs();
     if (pets.isEmpty) return const Center(child: EmptyState('🐾', 'No pets yet', 'A grown-up can add them in Settings.'));
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -286,6 +313,21 @@ class _Pets extends ConsumerWidget {
               ),
             ),
           ),
+        if (stations.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text('Feeding stations', style: Theme.of(context).textTheme.titleLarge),
+          for (final st in stations)
+            Card(
+              child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                leading: const Text('🥣', style: TextStyle(fontSize: 36)),
+                title: Text(st.name, style: Theme.of(context).textTheme.titleLarge),
+                subtitle: Text(stationStatus(st.id, fills, names, now)),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => StationScreen(stationId: st.id))),
+              ),
+            ),
+        ],
       ],
     );
   }

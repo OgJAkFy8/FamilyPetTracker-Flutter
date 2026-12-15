@@ -67,30 +67,34 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
     ]..sort((a, b) => a.$2.compareTo(b.$2));
 
     final timeline = <_Entry>[
-      for (final m in meals)
+      // One line per feeding ("Fed wet and dry"); the foods are the detail.
+      for (final g in feedingsOf(meals))
         _Entry(
-          m.timestamp,
-          '${m.topOff ? '➕ Topped off' : '🍽️'} ${[foodById[m.foodId]?.brand, foodById[m.foodId]?.description].where((s) => s != null && s.isNotEmpty).join(' · ').ifEmpty(FoodType.from(m.foodType).label)}${m.liked ? '  👍' : ''}',
+          g.first.timestamp,
+          '${g.first.topOff ? '➕' : '🍽️'} ${fedLabel(g.map((m) => m.foodType), topOff: g.first.topOff)}${g.any((m) => m.liked) ? '  👍' : ''}${g.any((m) => m.hasMeds) ? '  💊' : ''}',
           Col.meals,
-          m,
+          g.first,
           detail: [
-            if (m.portion < 4) '${quartersLabel(m.portion)} serving',
-            if (m.quartersEaten >= 0) eatenLabel(m.quartersEaten).capitalized,
-            if (fedAt[m.feedingId] case final at?) 'At ${at.join(' and ')}',
-          ].join(' · '),
-          photo: m.photoPath,
-          notes: m.notes,
-          who: names[m.memberId],
+            for (final m in g)
+              [
+                [foodById[m.foodId]?.brand, foodById[m.foodId]?.description].where((s) => s != null && s.isNotEmpty).join(' · '),
+                if (m.portion < 4) '${quartersLabel(m.portion)} serving',
+              ].where((s) => s.isNotEmpty).join(', '),
+            if (fedAt[g.first.feedingId] case final at?) 'At ${at.join(' and ')}',
+          ].where((s) => s.isNotEmpty).join(' · '),
+          photo: g.map((m) => m.photoPath).whereType<String>().firstOrNull,
+          notes: g.first.notes,
+          who: names[g.first.memberId],
         ),
       for (final m in meals.where((m) => m.pickedUpAt != null && !m.topOff))
         _Entry(
           m.pickedUpAt!,
-          '🥣 Picked up ${FoodType.from(m.foodType).label.toLowerCase()} bowl',
+          '🥣 Picked up ${FoodType.from(m.foodType).label.toLowerCase()}',
           Col.meals,
           m,
           detail: [
-            if (m.quartersEaten >= 0) eatenLabel(m.quartersEaten).capitalized,
-            'put down ${formatTime(m.timestamp)}',
+            m.quartersEaten >= 0 ? eatenLabel(m.quartersEaten).capitalized : 'Amount unknown',
+            'put down ${clockTime(m.timestamp)}',
           ].join(' · '),
         ),
       for (final h in health)

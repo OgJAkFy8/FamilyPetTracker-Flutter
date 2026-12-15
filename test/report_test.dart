@@ -34,12 +34,12 @@ void main() {
   test('a pet report covers only that pet and that day, in order', () {
     final r = dayReport(data, DateTime(2026, 12, 12), petId: 'f', full: true);
     expect(r.split('\n').first, '🐾 Frankie · Sat, Dec 12');
-    expect(r, contains('Put down wet (Tuna, Chicken) at Porch'));
+    expect(r, contains('Fed wet (Tuna, Chicken) at Porch'));
     expect(r, contains('Picked up wet: ate ¾'));
-    expect(r.indexOf('Arrived'), lessThan(r.indexOf('Put down')));
+    expect(r.indexOf('Arrived'), lessThan(r.indexOf('Fed wet')));
     expect(r, isNot(contains('Vomit')));
     expect(r, isNot(contains('Ate at Porch')), reason: 'already on the feeding');
-    expect('Put down'.allMatches(r).length, 1, reason: "yesterday's meal left out");
+    expect('🍽️ Fed'.allMatches(r).length, 1, reason: "yesterday's meal left out");
   });
 
   test('the household report has every pet and the stations', () {

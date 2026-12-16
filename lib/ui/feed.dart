@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import '../data/food_lookup.dart';
 import '../data/models.dart';
 import '../state.dart';
-import '../util/format.dart';
 import 'widgets.dart';
 
 /// The form for one serving (dry or wet).
@@ -37,7 +36,7 @@ class ServingForm {
     barcode = f.barcode;
   }
 
-  Serving toServing() => Serving(
+  Serving toServing({bool hasMeds = false}) => Serving(
     type: type,
     selectedFoodId: foodId,
     foodName: name.text.trim(),
@@ -50,6 +49,7 @@ class ServingForm {
     topOff: topOff,
     liked: liked,
     photoPath: photoPath,
+    hasMeds: hasMeds,
   );
 
   void dispose() {
@@ -354,196 +354,6 @@ class _MedsSectionState extends State<MedsSection> {
               ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class FeedScreen extends ConsumerStatefulWidget {
-  const FeedScreen({super.key, required this.petId});
-  final String petId;
-  @override
-  ConsumerState<FeedScreen> createState() => _FeedScreenState();
-}
-
-class _FeedScreenState extends ConsumerState<FeedScreen> {
-  int? when;
-  String? memberId;
-  final notes = TextEditingController();
-  final dry = ServingForm(FoodType.dry);
-  final wet = ServingForm(FoodType.wet);
-  final meds = <MedForm>[];
-  final lastResults = <String, (int, bool)>{};
-  bool lastExpanded = true;
-  bool prefilled = false;
-  late final Set<String> stationIds;
-
-  @override
-  void initState() {
-    super.initState();
-    memberId = ref.read(currentMemberIdProvider);
-    stationIds = ref.read(storeProvider).lastFeedingStations(widget.petId);
-  }
-
-  @override
-  void dispose() {
-    notes.dispose();
-    dry.dispose();
-    wet.dispose();
-    for (final m in meds) {
-      m.dispose();
-    }
-    super.dispose();
-  }
-
-  /// The servings of the newest feeding before the time being logged.
-  List<Meal> _lastFeeding(List<Meal> meals) {
-    final before = when ?? nowMs();
-    final mine = meals.where((m) => m.petId == widget.petId && m.timestamp <= before).toList()..sort((a, b) => b.timestamp.compareTo(a.timestamp));
-    if (mine.isEmpty) return const [];
-    final first = mine.first;
-    return mine.where((m) => first.feedingId != null ? m.feedingId == first.feedingId : m.timestamp == first.timestamp).toList();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final pet = ref.list(petsProvider).where((p) => p.id == widget.petId).firstOrNull;
-    final foods = ref.list(foodsProvider)..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-    final members = ref.list(membersProvider);
-    final foodById = {for (final f in foods) f.id: f};
-    final memberById = {for (final m in members) m.id: m.name};
-    final last = _lastFeeding(ref.list(mealsProvider));
-    lastResults.removeWhere((id, _) => !last.any((m) => m.id == id));
-
-    // Start with a serving open for each kind served last time, with the same food.
-    if (!prefilled && ref.watch(mealsProvider).hasValue) {
-      prefilled = true;
-      for (final m in last) {
-        final form = FoodType.from(m.foodType) == FoodType.wet ? wet : dry;
-        final f = foodById[m.foodId];
-        if (!form.enabled && f != null) {
-          form.enabled = true;
-          form.select(f);
-        }
-      }
-      if (!dry.enabled && !wet.enabled) dry.enabled = true;
-    }
-
-    final canSave =
-        (dry.enabled || wet.enabled || lastResults.isNotEmpty || meds.isNotEmpty) &&
-        (!dry.enabled || dry.isValid) &&
-        (!wet.enabled || wet.isValid) &&
-        meds.every((m) => m.isValid);
-
-    return Scaffold(
-      appBar: AppBar(title: Text('Feed ${pet?.name ?? ''}')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Labeled('When', DateTimeField(value: when, onChanged: (v) => setState(() => when = v))),
-          const SizedBox(height: 16),
-          if (last.isNotEmpty) ...[
-            CollapsibleCard(
-              muted: true,
-              title: 'Last meal',
-              subtitle:
-                  'Served ${formatDateTime(last.first.timestamp)}${memberById[last.first.memberId] != null ? ' by ${memberById[last.first.memberId]}' : ''}',
-              expanded: lastExpanded,
-              onToggle: () => setState(() => lastExpanded = !lastExpanded),
-              children: [
-                const Text('How much of it was eaten?'),
-                for (final m in last)
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${FoodType.from(m.foodType).label} · ${foodById[m.foodId]?.description ?? 'Food'}',
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      Builder(
-                        builder: (_) {
-                          final r = lastResults[m.id] ?? (m.quartersEaten, m.liked);
-                          return AmountAndLike(
-                            quarters: r.$1,
-                            liked: r.$2,
-                            onQuarters: (q) => setState(() => lastResults[m.id] = (q, r.$2)),
-                            onLiked: (l) => setState(() => lastResults[m.id] = (r.$1, l)),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-              ],
-            ),
-            const SizedBox(height: 16),
-          ],
-          Card(
-            color: Theme.of(context).colorScheme.primaryContainer,
-            child: Padding(
-              padding: const EdgeInsets.all(8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-                    child: Text(
-                      'This meal',
-                      style: Theme.of(context).textTheme.titleLarge
-                          ?.copyWith(color: Theme.of(context).colorScheme.onPrimaryContainer, fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                  ServingCard(form: dry, foods: foods, onChanged: () => setState(() {})),
-                  ServingCard(form: wet, foods: foods, onChanged: () => setState(() {})),
-                  MedsSection(
-                    forms: meds,
-                    knownNames: knownMedNames(ref, widget.petId),
-                    inFood: true,
-                    title: '💊 Meds in this meal',
-                    subtitle: 'A pill or medicine mixed into the food',
-                    onChanged: () => setState(() {}),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          if (ref.list(stationsProvider) case final stations when stations.isNotEmpty) ...[
-            StationChecks(stations: stations, selected: stationIds),
-            const SizedBox(height: 16),
-          ],
-          Labeled('Who fed?', MemberPicker(members: members, selected: memberId, onChanged: (v) => setState(() => memberId = v))),
-          const SizedBox(height: 16),
-          TextField(
-            controller: notes,
-            decoration: const InputDecoration(labelText: 'Notes (optional)', border: OutlineInputBorder()),
-          ),
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: canSave
-                ? () {
-                    final time = when ?? nowMs();
-                    final arrival = ref
-                        .read(storeProvider)
-                        .logFeeding(
-                          petId: widget.petId,
-                          lastMealResults: Map.of(lastResults),
-                          servings: [dry, wet].where((f) => f.isValid).map((f) => f.toServing()).toList(),
-                          memberId: memberId,
-                          notes: notes.text.trim(),
-                          timestamp: time,
-                          meds: meds.map((m) => m.toDose(widget.petId, memberId, time)).toList(),
-                          stationIds: stationIds,
-                        );
-                    if (arrival != null) {
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('🏠 Arrival logged at ${formatTime(arrival.timestamp)}')));
-                    }
-                    Navigator.pop(context);
-                  }
-                : null,
-            child: const Text('Save'),
-          ),
-          const SizedBox(height: 24),
-        ],
       ),
     );
   }

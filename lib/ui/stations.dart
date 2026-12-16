@@ -191,7 +191,7 @@ class StationScreen extends ConsumerWidget {
             children: [
               Expanded(
                 child: FilledButton.icon(
-                  onPressed: () => showStationPutDown(context, ref, stationId: stationId),
+                  onPressed: () => showPutDown(context, ref, stationId: stationId),
                   icon: const Icon(Icons.restaurant),
                   label: const Text('Put down'),
                 ),
@@ -208,11 +208,14 @@ class StationScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 8),
           OutlinedButton.icon(
-            onPressed: store.lastFill(stationId, nowMs()).isEmpty ? null : () => showStationPickUp(context, ref, [station]),
+            onPressed: store.lastFill(stationId, nowMs()).isEmpty ? null : () => showPickUp(context, ref, stationIds: [stationId]),
             icon: const Icon(Icons.cleaning_services_outlined),
             label: const Text('Picked up the bowls'),
           ),
-          TextButton(onPressed: () => open(StationFillScreen(stationId: stationId)), child: const Text('Fill with food details')),
+          TextButton(
+            onPressed: () => open(StationFillScreen(stationId: stationId)),
+            child: const Text('Fill with food details'),
+          ),
           const SizedBox(height: 12),
           if (fills.isEmpty) const EmptyState('🥣', 'Nothing put down yet', 'Tap "Put down" when you put food out.'),
           if (early.isNotEmpty)
@@ -323,9 +326,15 @@ class StationScreen extends ConsumerWidget {
   }
 }
 
+/// The full feeding form for any bowl: chosen foods, portions, photos, how much of the
+/// last food was eaten, who ate, and meds given with the feeding.
 class StationFillScreen extends ConsumerStatefulWidget {
-  const StationFillScreen({super.key, required this.stationId});
+  const StationFillScreen({super.key, required this.stationId, this.eaters = const {}, this.medsPetId});
   final String stationId;
+  final Set<String> eaters;
+
+  /// Opened from a pet: offer that pet's bowls, and meds for it.
+  final String? medsPetId;
   @override
   ConsumerState<StationFillScreen> createState() => _StationFillScreenState();
 }
@@ -333,9 +342,13 @@ class StationFillScreen extends ConsumerStatefulWidget {
 class _StationFillScreenState extends ConsumerState<StationFillScreen> {
   int? when;
   String? memberId;
+  late String bowl;
+  late final Set<String> eaters;
   final notes = TextEditingController();
   final dry = ServingForm(FoodType.dry);
   final wet = ServingForm(FoodType.wet);
+  final meds = <MedForm>[];
+  bool dryMeds = false;
   final lastResults = <String, int>{};
   bool lastExpanded = true;
   bool prefilled = false;
@@ -344,6 +357,8 @@ class _StationFillScreenState extends ConsumerState<StationFillScreen> {
   void initState() {
     super.initState();
     memberId = ref.read(currentMemberIdProvider);
+    bowl = widget.stationId;
+    eaters = {...widget.eaters};
   }
 
   @override
@@ -351,19 +366,28 @@ class _StationFillScreenState extends ConsumerState<StationFillScreen> {
     notes.dispose();
     dry.dispose();
     wet.dispose();
+    for (final m in meds) {
+      m.dispose();
+    }
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final station = ref.list(stationsProvider).where((s) => s.id == widget.stationId).firstOrNull;
+    final pets = ref.list(petsProvider)..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    final stations = ref.list(stationsProvider);
+    final petId = widget.medsPetId;
+    final choices = petId != null ? bowlChoices(pets, stations, petId) : allBowls(pets, stations).where((s) => s.id == widget.stationId).toList();
+    final station = allBowls(pets, stations).where((s) => s.id == bowl).firstOrNull;
+    final private = isPrivateBowl(bowl, stations);
     final foods = ref.list(foodsProvider)..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     final foodById = {for (final f in foods) f.id: f};
     final members = ref.list(membersProvider);
     ref.watch(stationFeedingsProvider);
-    final last = ref.read(storeProvider).lastFill(widget.stationId, when ?? nowMs());
+    final last = ref.read(storeProvider).lastFill(bowl, when ?? nowMs());
     lastResults.removeWhere((id, _) => !last.any((f) => f.id == id));
 
+    // Start with a serving open for each kind that's down, with the same food.
     if (!prefilled && ref.watch(stationFeedingsProvider).hasValue) {
       prefilled = true;
       for (final f in last) {
@@ -377,24 +401,47 @@ class _StationFillScreenState extends ConsumerState<StationFillScreen> {
       if (!dry.enabled && !wet.enabled) dry.enabled = true;
     }
 
-    final canSave = (dry.enabled || wet.enabled || lastResults.isNotEmpty) && (!dry.enabled || dry.isValid) && (!wet.enabled || wet.isValid);
+    final canSave =
+        (dry.enabled || wet.enabled || lastResults.isNotEmpty || meds.isNotEmpty) &&
+        (!dry.enabled || dry.isValid) &&
+        (!wet.enabled || wet.isValid) &&
+        meds.every((m) => m.isValid);
+    final ownerName = pets.where((p) => p.id == petOfBowl(bowl)).firstOrNull?.name;
 
     return Scaffold(
-      appBar: AppBar(title: Text('Fill ${station?.name ?? ''}')),
+      appBar: AppBar(title: Text(private && ownerName != null ? 'Feed $ownerName' : 'Fill ${station?.name ?? ''}')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (choices.length > 1) ...[
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final s in choices)
+                  ChoiceChip(
+                    label: Text(s.name),
+                    selected: s.id == bowl,
+                    onSelected: (_) => setState(() {
+                      bowl = s.id;
+                      lastResults.clear();
+                    }),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+          ],
           Labeled('When', DateTimeField(value: when, onChanged: (v) => setState(() => when = v))),
           const SizedBox(height: 16),
           if (last.isNotEmpty) ...[
             CollapsibleCard(
-              title: 'Last fill',
+              muted: true,
+              title: 'Last food put down',
               subtitle: 'Put down ${formatDateTime(last.first.timestamp)}',
               expanded: lastExpanded,
               onToggle: () => setState(() => lastExpanded = !lastExpanded),
               children: [
                 const Text('How much is gone?'),
-                for (final f in last)
+                for (final f in last.where((f) => !f.topOff))
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -409,12 +456,65 @@ class _StationFillScreenState extends ConsumerState<StationFillScreen> {
             ),
             const SizedBox(height: 16),
           ],
-          Text('Put in the bowl now', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 8),
-          ServingCard(form: dry, foods: foods, showTopOff: false, onChanged: () => setState(() {})),
-          ServingCard(form: wet, foods: foods, showTopOff: false, onChanged: () => setState(() {})),
+          Card(
+            color: Theme.of(context).colorScheme.primaryContainer,
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+                    child: Text(
+                      'Put in the bowl now',
+                      style: Theme.of(context).textTheme.titleLarge
+                          ?.copyWith(color: Theme.of(context).colorScheme.onPrimaryContainer, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                  ServingCard(form: dry, foods: foods, onChanged: () => setState(() {})),
+                  if (dry.enabled)
+                    CheckboxListTile(
+                      dense: true,
+                      value: dryMeds,
+                      onChanged: (v) => setState(() => dryMeds = v ?? false),
+                      title: const Text('💊 Meds mixed into the dry'),
+                    ),
+                  ServingCard(form: wet, foods: foods, onChanged: () => setState(() {})),
+                  if (petId != null)
+                    MedsSection(
+                      forms: meds,
+                      knownNames: knownMedNames(ref, petId),
+                      inFood: true,
+                      title: '💊 Meds with this feeding',
+                      subtitle: 'A pill or medicine mixed into the food',
+                      onChanged: () => setState(() {}),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          if (!private) ...[
+            const SizedBox(height: 16),
+            Labeled(
+              'Who ate?',
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  for (final p in pets.where(
+                    (p) => p.outdoor || eaters.contains(p.id) || (station?.petIdList.contains(p.id) ?? false) || p.id == petOfBowl(bowl),
+                  ))
+                    FilterChip(
+                      label: Text(p.name),
+                      selected: eaters.contains(p.id),
+                      onSelected: (on) => setState(() => on ? eaters.add(p.id) : eaters.remove(p.id)),
+                    ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 16),
-          Labeled('Who filled it?', MemberPicker(members: members, selected: memberId, onChanged: (v) => setState(() => memberId = v))),
+          Labeled('Who put it down?', MemberPicker(members: members, selected: memberId, onChanged: (v) => setState(() => memberId = v))),
           const SizedBox(height: 16),
           TextField(
             controller: notes,
@@ -424,15 +524,24 @@ class _StationFillScreenState extends ConsumerState<StationFillScreen> {
           FilledButton(
             onPressed: canSave
                 ? () {
+                    final time = when ?? nowMs();
                     ref
                         .read(storeProvider)
                         .fillStation(
-                          stationId: widget.stationId,
+                          stationId: bowl,
                           lastFillResults: Map.of(lastResults),
-                          servings: [dry, wet].where((f) => f.isValid).map((f) => f.toServing()).toList(),
+                          servings: [
+                            if (dry.isValid) dry.toServing(hasMeds: dryMeds),
+                            if (wet.isValid) wet.toServing(),
+                          ],
                           memberId: memberId,
                           notes: notes.text.trim(),
-                          timestamp: when ?? nowMs(),
+                          timestamp: time,
+                          eaters: private ? {petOfBowl(bowl)!} : eaters,
+                          meds: [
+                            if (petId != null)
+                              for (final m in meds) m.toDose(petId, memberId, time),
+                          ],
                         );
                     Navigator.pop(context);
                   }

@@ -32,25 +32,29 @@ void main() {
     ];
     final a = lastAte(frankie, const [], visits, stations)!;
     expect(lastAteLine(a, {'e': 'Erik'}, (t) => t == ms(7, 5) ? '7:05 AM' : '?'), '🍽️ At Porch 7:05 AM by Erik');
-    expect(lastAte(Pet(id: 'f', name: 'Frankie'), const [], visits, stations), isNull, reason: 'indoor pets go by meals');
+    // At its own bowl the line says who fed it and how much was eaten.
+    final own = [StationFeeding(stationId: bowlIdFor('f'), feedingId: 'o', foodType: 'WET', quartersEaten: 3, timestamp: ms(7, 5))];
+    final ownVisit = [StationVisit(stationId: bowlIdFor('f'), feedingId: 'o', petId: 'f', memberId: 'e', timestamp: ms(7, 5))];
+    final b = lastAte(Pet(id: 'f', name: 'Frankie'), own, ownVisit, allBowls([frankie], stations))!;
+    expect(lastAteLine(b, {'e': 'Erik'}, (t) => '7:05 AM'), '🍽️ Fed 7:05 AM by Erik · ate ¾');
   });
 
   test('alerts: evening pick-up, leftover only while food is out, and the dry bowl', () {
     final lilBit = Pet(id: 'l', name: "Lil' Bit");
     final now = ms(12);
-    final medDry = Meal(petId: 'l', foodType: 'DRY', hasMeds: true, timestamp: ms(8));
+    final medDry = StationFeeding(stationId: bowlIdFor('l'), feedingId: 'a', foodType: 'DRY', hasMeds: true, timestamp: ms(8));
     const pickup = PickupSettings(leftover: true);
-    var alerts = careAlerts(now: now, pickup: pickup, hasStations: true, foodDownOutside: true, pets: [lilBit], meals: [medDry], days: 1);
+    var alerts = careAlerts(now: now, pickup: pickup, hasStations: true, foodDownOutside: true, pets: [lilBit], fills: [medDry], days: 1);
     expect(alerts.map((a) => a.at), [ms(19), ms(20), ms(8, 0, 13)]);
     expect(alerts.last.title, contains('medicated'));
 
     // After tonight's pick-up time with the bowls already up: no leftover reminder.
-    alerts = careAlerts(now: ms(19, 30), pickup: pickup, hasStations: true, foodDownOutside: false, pets: const [], meals: const [], days: 1);
+    alerts = careAlerts(now: ms(19, 30), pickup: pickup, hasStations: true, foodDownOutside: false, pets: const [], fills: const [], days: 1);
     expect(alerts, isEmpty);
 
     // Plain dry: replace after three days.
-    final dry = Meal(petId: 'l', foodType: 'DRY', timestamp: ms(8));
-    alerts = careAlerts(now: now, pickup: const PickupSettings(on: false), hasStations: true, foodDownOutside: true, pets: [lilBit], meals: [dry]);
+    final dry = StationFeeding(stationId: bowlIdFor('l'), feedingId: 'b', foodType: 'DRY', timestamp: ms(8));
+    alerts = careAlerts(now: now, pickup: const PickupSettings(on: false), hasStations: true, foodDownOutside: true, pets: [lilBit], fills: [dry]);
     expect(alerts.single.at, ms(8, 0, 15));
     expect(dryBowlLine(lilBit, [medDry], ms(10, 0, 13)), '🥣 Dry down 26 h 💊');
   });

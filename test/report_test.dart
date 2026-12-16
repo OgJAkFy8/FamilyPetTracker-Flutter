@@ -11,30 +11,33 @@ void main() {
   final data = ReportData(
     pets: [frankie, felix],
     foods: [Food(id: 'tuna', name: 'Tuna', flavor: 'Chicken')],
-    meals: [
-      Meal(petId: 'f', foodId: 'tuna', foodType: 'WET', feedingId: 'a', timestamp: ms(12, 7), memberId: 'e', quartersEaten: 3, pickedUpAt: ms(12, 9)),
-      Meal(petId: 'f', foodType: 'WET', feedingId: 'old', timestamp: ms(11, 7)),
-    ],
     health: [HealthEvent(petId: 'x', type: 'VOMIT', timestamp: ms(12, 8), notes: 'after breakfast')],
     meds: const [],
     presence: [PresenceEvent(petId: 'f', arrived: true, timestamp: ms(12, 6, 57))],
     walks: const [],
     stations: [porch],
     fills: [
-      StationFeeding(stationId: 'p', feedingId: 'a', foodId: 'tuna', foodType: 'WET', timestamp: ms(12, 7)),
+      // Frankie's own bowl: fed at 7, picked up at 9; and a meal the day before.
+      StationFeeding(stationId: bowlIdFor('f'), feedingId: 'a', foodId: 'tuna', foodType: 'WET', quartersEaten: 3, memberId: 'e', timestamp: ms(12, 7)),
+      StationFeeding(stationId: bowlIdFor('f'), feedingId: 'u', foodType: StationFeeding.cleared, clears: 'WET', timestamp: ms(12, 9)),
+      StationFeeding(stationId: bowlIdFor('f'), feedingId: 'old', foodType: 'WET', timestamp: ms(11, 7)),
+      StationFeeding(stationId: 'p', feedingId: 'b', foodId: 'tuna', foodType: 'WET', timestamp: ms(12, 7)),
       StationFeeding(stationId: 'p', feedingId: 'c', foodType: StationFeeding.cleared, timestamp: ms(12, 22)),
     ],
     members: [Member(id: 'e', name: 'Erik')],
     visits: [
-      StationVisit(stationId: 'p', feedingId: 'a', petId: 'f', timestamp: ms(12, 7)),
-      StationVisit(stationId: 'p', feedingId: 'a', visitor: 'RACCOON', timestamp: ms(12, 23)),
+      StationVisit(stationId: bowlIdFor('f'), feedingId: 'a', petId: 'f', memberId: 'e', timestamp: ms(12, 7)),
+      StationVisit(stationId: bowlIdFor('f'), feedingId: 'old', petId: 'f', timestamp: ms(11, 7)),
+      StationVisit(stationId: 'p', petId: 'f', timestamp: ms(12, 6, 50)),
+      StationVisit(stationId: 'p', feedingId: 'b', visitor: 'RACCOON', timestamp: ms(12, 23)),
     ],
   );
 
   test('a pet report covers only that pet and that day, in order', () {
     final r = dayReport(data, DateTime(2026, 12, 12), petId: 'f', full: true);
     expect(r.split('\n').first, '🐾 Frankie · Sat, Dec 12');
-    expect(r, contains('Fed wet (Tuna, Chicken) at Porch'));
+    expect(r, contains('Fed wet (Tuna, Chicken), ate ¾'));
+    expect(r, contains('👀 Seen at Porch'));
     expect(r, contains('Picked up wet: ate ¾'));
     expect(r.indexOf('Arrived'), lessThan(r.indexOf('Fed wet')));
     expect(r, isNot(contains('Vomit')));
@@ -50,6 +53,7 @@ void main() {
     expect(r, contains('STATIONS'));
     expect(r, contains('Porch: picked up'));
     expect(r, contains('Raccoon at Porch'));
+    expect(r, isNot(contains("Frankie's bowl")), reason: 'own bowls are on the pet lines');
     expect(dayReport(data, DateTime(2026, 12, 13), full: true), contains('Nothing logged.'));
   });
 

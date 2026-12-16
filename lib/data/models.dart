@@ -376,6 +376,9 @@ class Station implements Record {
   Json toMap() => {'name': name, 'petIds': petIds, 'notes': notes, 'createdAt': createdAt};
 }
 
+/// One serving put in a bowl, at a pet's own bowl or a shared feeding station. Servings
+/// put down together share a feedingId. A pick-up is recorded the same way, as a
+/// [cleared] entry.
 class StationFeeding implements Record {
   @override
   final String id;
@@ -385,6 +388,15 @@ class StationFeeding implements Record {
 
   /// Added to food already in the bowl, rather than a fresh bowl.
   final bool topOff;
+
+  /// How much was served, in quarters of the usual portion (4 = a whole can).
+  final int portion;
+
+  /// Medicine was mixed in (a medicated dry bowl gets picked up the next day).
+  final bool hasMeds;
+
+  /// For a pick-up: which food type was picked up ('WET', 'DRY'), or '' for every bowl.
+  final String clears;
   StationFeeding({
     String? id,
     required this.stationId,
@@ -397,6 +409,9 @@ class StationFeeding implements Record {
     this.notes = '',
     int? timestamp,
     this.topOff = false,
+    this.portion = 4,
+    this.hasMeds = false,
+    this.clears = '',
   }) : id = id ?? newId(),
        timestamp = timestamp ?? nowMs();
   factory StationFeeding.fromDoc(String id, Json d) => StationFeeding(
@@ -411,6 +426,9 @@ class StationFeeding implements Record {
     notes: _s(d, 'notes'),
     timestamp: _i(d, 'timestamp'),
     topOff: _b(d, 'topOff'),
+    portion: _i(d, 'portion', 4),
+    hasMeds: _b(d, 'hasMeds'),
+    clears: _s(d, 'clears'),
   );
   @override
   Json toMap() => {
@@ -424,26 +442,39 @@ class StationFeeding implements Record {
     'memberId': memberId,
     'notes': notes,
     'timestamp': timestamp,
+    'portion': portion,
+    'hasMeds': hasMeds,
+    'clears': clears,
   };
 
-  /// Marks the moment every bowl at the station was picked up: the next fill starts from empty.
+  /// Marks the moment the bowls were picked up: all of them, or the [clears] type.
   static const cleared = 'CLEARED';
   bool get isCleared => foodType == cleared;
+  bool clearsType(FoodType t) => isCleared && (clears.isEmpty || clears == t.key);
 
-  StationFeeding withQuarters(int q) => StationFeeding(
+  StationFeeding copyWith({int? quartersEaten, int? timestamp, bool? hasMeds}) => StationFeeding(
     id: id,
     stationId: stationId,
     feedingId: feedingId,
     foodId: foodId,
     foodType: foodType,
-    quartersEaten: q,
+    quartersEaten: quartersEaten ?? this.quartersEaten,
     photoPath: photoPath,
     memberId: memberId,
     notes: notes,
-    timestamp: timestamp,
+    timestamp: timestamp ?? this.timestamp,
     topOff: topOff,
+    portion: portion,
+    hasMeds: hasMeds ?? this.hasMeds,
+    clears: clears,
   );
+  StationFeeding withQuarters(int q) => copyWith(quartersEaten: q);
 }
+
+/// Every pet has a bowl of its own, with this id. Its history lives there whether or
+/// not it's shared; sharing it makes a feeding station with the same id.
+String bowlIdFor(String petId) => 'bowl-$petId';
+String? petOfBowl(String stationId) => stationId.startsWith('bowl-') ? stationId.substring(5) : null;
 
 enum Visitor {
   pet('PET', 'Pet', '🐾'),

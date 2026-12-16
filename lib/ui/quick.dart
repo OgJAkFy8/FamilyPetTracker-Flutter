@@ -5,14 +5,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../data/insights.dart';
 import '../data/models.dart';
 import '../state.dart';
 import '../util/format.dart';
 import 'feed.dart';
-import 'foods.dart';
 import 'health.dart';
 import 'station_sheets.dart';
+import 'stations.dart';
 import 'walk.dart';
 import 'widgets.dart';
 
@@ -42,13 +41,10 @@ class QuickActions extends ConsumerWidget {
       if (arrived) onArrived(e.timestamp);
     }
 
-    final feed = (
-      '🍽️',
-      'Put down',
-      advanced ? () => open(FeedScreen(petId: pet.id)) : () => showFeedSheet(context, ref, pet),
-      () => open(FeedScreen(petId: pet.id)),
-    );
     _Button b(String emoji, String label, VoidCallback onTap) => (emoji, label, onTap, null);
+    // Every bowl works the same, the pet's own or a shared station.
+    void fillForm() => open(StationFillScreen(stationId: store.lastBowlFor(pet.id), eaters: {pet.id}, medsPetId: pet.id));
+    final feed = ('🍽️', 'Put down', advanced ? fillForm : () => showPutDown(context, ref, petId: pet.id), fillForm);
     final pee = b(peeEmoji, 'Pee', () => health(HealthType.pee));
     final poop = b('💩', 'Poop', () => health(HealthType.poop));
     final vomit = b('🤢', 'Vomit', () => health(HealthType.vomit));
@@ -57,20 +53,17 @@ class QuickActions extends ConsumerWidget {
     final walk = b('🦮', 'Walk', () => open(WalkScreen(petId: pet.id)));
     final arrived = b('🏠', 'Arrived', () => presence(true));
     final left = b('🌳', 'Left', () => presence(false));
-    final pickUp = b('🥣', 'Picked up', () => showPickUpSheet(context, ref, pet));
-    // Outdoor cats eat from shared dishes at the stations.
+    final pickUp = b('🧹', 'Picked up', () => showPickUp(context, ref, petId: pet.id));
     final hasStations = (ref.watch(stationsProvider).value ?? const []).isNotEmpty;
-    final stationFeed = b('🍽️', 'Put down', () => showStationPutDown(context, ref, petId: pet.id));
     final seen = b('👀', 'Seen', () => showSeenSheet(context, ref, petId: pet.id));
-    final stationPickUp = b('🧹', 'Picked up', () => showStationPickUp(context, ref, ref.read(stationsProvider).value ?? const []));
 
     // Outdoor pets: feeding and coming and going. Indoor pets: feeding and the litter box.
     // Everything else is under More.
     final (main, more) = pet.outdoor
         ? (hasStations
-              ? ([stationFeed, seen, arrived, left], [stationPickUp, pee, poop, vomit, hairball, meds, if (pet.walks) walk])
+              ? ([feed, seen, arrived, left], [pickUp, pee, poop, vomit, hairball, meds, if (pet.walks) walk])
               : ([feed, pickUp, arrived, left], [pee, poop, vomit, hairball, meds, if (pet.walks) walk]))
-        : ([feed, pickUp, pee, poop, vomit, if (pet.walks) walk], [hairball, meds]);
+        : ([feed, pickUp, pee, poop, vomit, if (pet.walks) walk], [hairball, meds, if (hasStations) seen]);
     final buttons = <_Button>[...main, b('📝', 'More', () => _showMore(context, pet, more, () => open(HealthScreen(petId: pet.id))))];
 
     return _grid(context, buttons, columns: buttons.length <= 4 ? 4 : 3);
@@ -153,166 +146,6 @@ void showLogged(BuildContext context, WidgetRef ref, String what, String col, Li
   );
 }
 
-/// Basic feeding: one tap for the usual combinations.
-Future<void> showFeedSheet(BuildContext context, WidgetRef ref, Pet pet) async {
-  final store = ref.read(storeProvider);
-  final stations = ref.read(stationsProvider).value ?? const <Station>[];
-  final at = store.lastFeedingStations(pet.id);
-  final meals = (ref.read(mealsProvider).value ?? const <Meal>[]).where((m) => m.petId == pet.id).toList();
-  final foods = {for (final f in ref.read(foodsProvider).value ?? const <Food>[]) f.id: f};
-  int? when;
-  var meds = false;
-  final left = <FoodType, int>{};
-  ScaffoldMessenger.of(context).hideCurrentSnackBar();
-  final choice = await showModalBottomSheet<int>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    builder: (c) => StatefulBuilder(
-      builder: (c, setLocal) {
-        final down = bowlsDown(meals, when ?? nowMs());
-        return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 8,
-            children: [
-              Text('Put down for ${pet.name}', style: Theme.of(c).textTheme.titleLarge),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: DateTimeField(value: when, onChanged: (v) => setLocal(() => when = v)),
-              ),
-              // A fresh bowl replaces the one that's down: say how much was left of it.
-              for (final MapEntry(key: type, value: bowl) in down.entries)
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 4,
-                  children: [
-                    Text(
-                      'Last ${type.label.toLowerCase()} (${foods[bowl.first.foodId]?.name ?? 'put down'} ${clockTime(bowl.first.timestamp)}): how much is left?',
-                      style: Theme.of(c).textTheme.bodySmall,
-                    ),
-                    LeftChips(eaten: left[type] ?? notChecked, onChanged: (q) => setLocal(() => left[type] = q)),
-                  ],
-                ),
-              if (stations.isNotEmpty) StationChecks(stations: stations, selected: at),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                value: meds,
-                onChanged: (v) => setLocal(() => meds = v ?? false),
-                title: const Text('💊 Meds mixed into the dry'),
-              ),
-              FilledButton(onPressed: () => Navigator.pop(c, 0), child: const Text('🥫 + 🥣  Wet + fresh dry')),
-              FilledButton.tonal(onPressed: () => Navigator.pop(c, 2), child: const Text('🥫  Wet')),
-              FilledButton.tonal(onPressed: () => Navigator.pop(c, 1), child: const Text('🥣  Fresh dry bowl')),
-              OutlinedButton(onPressed: () => Navigator.pop(c, 3), child: const Text('➕  Top off the dry bowl')),
-              OutlinedButton.icon(onPressed: () => Navigator.pop(c, 5), icon: const Icon(Icons.qr_code_scanner), label: const Text('Scan a new food')),
-              TextButton(onPressed: () => Navigator.pop(c, 4), child: const Text('More options (food, meds, last meal)')),
-            ],
-          ),
-        );
-      },
-    ),
-  );
-  if (choice == null || !context.mounted) return;
-  if (choice == 4) {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => FeedScreen(petId: pet.id)));
-    return;
-  }
-  if (choice == 5) {
-    final picked = await scanAndConfirmFood(context, ref);
-    if (picked == null || !context.mounted) return;
-    final (food, type) = picked;
-    final time = when ?? nowMs();
-    store.pickUp(pet.id, time, left, only: {type});
-    final (saved, arrival) = store.quickFeed(pet.id, [type], foodIds: {type: food.id}, stationIds: at, at: time, dryHasMeds: meds);
-    showLogged(context, ref, '🍽️ ${fedLabel([type.key])}', Col.meals, saved, arrival: arrival);
-    return;
-  }
-  final (types, topOff, label) = switch (choice) {
-    0 => ([FoodType.wet, FoodType.dry], false, '🍽️ Fed wet and dry'),
-    1 => ([FoodType.dry], false, '🍽️ Fed dry'),
-    2 => ([FoodType.wet], false, '🍽️ Fed wet'),
-    _ => ([FoodType.dry], true, '➕ Topped off dry'),
-  };
-  final time = when ?? nowMs();
-  if (!topOff) store.pickUp(pet.id, time, left, only: types.toSet());
-  final (saved, arrival) = store.quickFeed(pet.id, types, topOff: topOff, stationIds: at, at: time, dryHasMeds: meds);
-  showLogged(context, ref, label + _atLabel(stations, at), Col.meals, saved, arrival: arrival);
-}
-
-/// Picking up a pet's bowls: when, and how much was left in each.
-Future<void> showPickUpSheet(BuildContext context, WidgetRef ref, Pet pet) async {
-  final meals = (ref.read(mealsProvider).value ?? const <Meal>[]).where((m) => m.petId == pet.id).toList();
-  final foods = {for (final f in ref.read(foodsProvider).value ?? const <Food>[]) f.id: f};
-  final now = nowMs();
-  if (bowlsDown(meals, now).isEmpty) {
-    showMessage(context, 'No bowl is down for ${pet.name}. Use Put down first; you can set an earlier time there.');
-    return;
-  }
-  int? when;
-  final eaten = <FoodType, int>{};
-  ScaffoldMessenger.of(context).hideCurrentSnackBar();
-  final saved = await showModalBottomSheet<bool>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    builder: (c) => StatefulBuilder(
-      builder: (c, setLocal) {
-        final bowls = bowlsDown(meals, when ?? nowMs());
-        return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 12,
-            children: [
-              Text('Picked up ${pet.name}\'s bowls', style: Theme.of(c).textTheme.titleLarge),
-              Labeled('When', DateTimeField(value: when, onChanged: (v) => setLocal(() => when = v))),
-              if (bowls.isEmpty) const Text('No bowl was down at that time.'),
-              for (final MapEntry(key: type, value: bowl) in bowls.entries)
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 4,
-                  children: [
-                    Text(
-                      '${type == FoodType.wet ? '🥫' : '🥣'} ${type.label}: ${foods[bowl.first.foodId]?.description ?? type.label}',
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    Text(
-                      'Put down ${formatDateTime(bowl.first.timestamp)}${bowl.length > 1 ? ', topped off ${plural(bowl.length - 1, 'time')}' : ''}',
-                      style: Theme.of(c).textTheme.bodySmall,
-                    ),
-                    LeftChips(eaten: eaten[type] ?? notChecked, onChanged: (q) => setLocal(() => eaten[type] = q)),
-                  ],
-                ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                spacing: 8,
-                children: [
-                  TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
-                  FilledButton(onPressed: bowls.isEmpty ? null : () => Navigator.pop(c, true), child: const Text('Save')),
-                ],
-              ),
-            ],
-          ),
-        );
-      },
-    ),
-  );
-  if (saved != true || !context.mounted) return;
-  final at = when ?? nowMs();
-  ref.read(storeProvider).pickUp(pet.id, at, eaten);
-  showMessage(context, '🥣 Picked up at ${formatTime(at)}. Tap it in the history to change.');
-}
-
-String _atLabel(List<Station> stations, Set<String> ids) {
-  final names = stations.where((s) => ids.contains(s.id)).map((s) => s.name).toList();
-  return names.isEmpty ? '' : ' at ${names.join(' and ')}';
-}
-
 /// Meds: one tap for a medicine given before, or the full form.
 Future<void> showMedSheet(BuildContext context, WidgetRef ref, Pet pet) async {
   final names = knownMedNames(ref, pet.id);
@@ -353,17 +186,18 @@ Future<void> showMedSheet(BuildContext context, WidgetRef ref, Pet pet) async {
   showLogged(context, ref, '💊 $name', Col.meds, [d]);
 }
 
-/// Change when something happened, which pet it was, or the notes; or delete it.
+/// Change when something happened, which pet it was, or the notes; or delete it. For
+/// food put down: how much was eaten and whether meds were in it.
 Future<void> editEntry(BuildContext context, WidgetRef ref, String col, Record r) async {
   final map = r.toMap();
   final pets = ref.read(petsProvider).value ?? const <Pet>[];
   int when = (map['timestamp'] as int?) ?? nowMs();
   String? petId = map['petId'] as String?;
   final notes = TextEditingController(text: (map['notes'] as String?) ?? '');
-  final isFeeding = map['feedingId'] != null && (col == Col.meals || col == Col.meds);
-  final isFill = col == Col.stationFeedings;
-  final isMeal = col == Col.meals;
-  int? pickedUp = map['pickedUpAt'] as int?;
+  final fill = r is StationFeeding ? r : null;
+  final isServing = fill != null && !fill.isCleared;
+  final isPickUp = fill != null && fill.isCleared;
+  final isMedWithFood = col == Col.meds && map['feedingId'] != null;
   int eaten = (map['quartersEaten'] as int?) ?? notChecked;
   bool hasMeds = (map['hasMeds'] as bool?) ?? false;
   ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -379,29 +213,11 @@ Future<void> editEntry(BuildContext context, WidgetRef ref, String col, Record r
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 12,
           children: [
-            Text('Edit entry', style: Theme.of(c).textTheme.titleLarge),
+            Text(isPickUp ? 'Edit pick-up' : (isServing ? 'Edit feeding' : 'Edit entry'), style: Theme.of(c).textTheme.titleLarge),
             Labeled('When', DateTimeField(value: when, onChanged: (v) => setLocal(() => when = v ?? nowMs()))),
-            if (isFeeding || isFill) Text('The whole feeding moves together.', style: Theme.of(c).textTheme.bodySmall),
-            if (isMeal)
-              Labeled(
-                'Picked up',
-                pickedUp == null
-                    ? Row(
-                        children: [
-                          const Text('Still down'),
-                          const SizedBox(width: 8),
-                          TextButton(onPressed: () => setLocal(() => pickedUp = nowMs()), child: const Text('Mark picked up')),
-                        ],
-                      )
-                    : Wrap(
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          DateTimeField(value: pickedUp, onChanged: (v) => setLocal(() => pickedUp = v ?? nowMs())),
-                          TextButton(onPressed: () => setLocal(() => pickedUp = null), child: const Text('Still down')),
-                        ],
-                      ),
-              ),
-            if (isMeal && map['foodType'] == FoodType.dry.key)
+            if (isServing || isMedWithFood) Text('The whole feeding moves together.', style: Theme.of(c).textTheme.bodySmall),
+            if (isServing && !fill.topOff) Labeled('How much was left', LeftChips(eaten: eaten, onChanged: (q) => setLocal(() => eaten = q))),
+            if (isServing && fill.foodType == FoodType.dry.key)
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
                 dense: true,
@@ -409,7 +225,6 @@ Future<void> editEntry(BuildContext context, WidgetRef ref, String col, Record r
                 onChanged: (v) => setLocal(() => hasMeds = v ?? false),
                 title: const Text('💊 Meds mixed in'),
               ),
-            if (isMeal) Labeled('How much was left', LeftChips(eaten: eaten, onChanged: (q) => setLocal(() => eaten = q))),
             if (petId != null && pets.length > 1)
               Labeled(
                 'Pet',
@@ -418,7 +233,7 @@ Future<void> editEntry(BuildContext context, WidgetRef ref, String col, Record r
                   children: [for (final p in pets) ChoiceChip(label: Text(p.name), selected: p.id == petId, onSelected: (_) => setLocal(() => petId = p.id))],
                 ),
               ),
-            if (map.containsKey('notes'))
+            if (map.containsKey('notes') && !isPickUp)
               TextField(
                 controller: notes,
                 decoration: const InputDecoration(labelText: 'Notes', border: OutlineInputBorder()),
@@ -441,31 +256,13 @@ Future<void> editEntry(BuildContext context, WidgetRef ref, String col, Record r
   if (result == null || !context.mounted) return;
   final store = ref.read(storeProvider);
   if (result == 'delete') {
-    if (!await confirmDelete(context, isFeeding ? 'this feeding' : (isFill ? 'this fill' : 'this entry'))) return;
-    if (isFeeding) {
-      store.deleteFeeding(map['feedingId'] as String, map['petId'] as String);
-    } else if (isFill) {
-      final f = r as StationFeeding;
-      store.undo(
-        col,
-        (ref.read(stationFeedingsProvider).value ?? const <StationFeeding>[])
-            .where((x) => x.stationId == f.stationId && x.feedingId == f.feedingId)
-            .map((x) => x.id),
-      );
+    if (!await confirmDelete(context, isServing ? 'this feeding' : (isPickUp ? 'this pick-up' : 'this entry'))) return;
+    if (isServing) {
+      store.deleteFeeding(fill);
     } else {
       store.undo(col, [r.id]);
     }
     return;
   }
-  store.editEntry(
-    col,
-    r,
-    time: when,
-    petId: petId,
-    notes: text,
-    pickedUpAt: pickedUp,
-    clearPickedUp: isMeal && pickedUp == null,
-    quartersEaten: isMeal ? eaten : null,
-    hasMeds: isMeal ? hasMeds : null,
-  );
+  store.editEntry(col, r, time: when, petId: petId, notes: text, quartersEaten: isServing && !fill.topOff ? eaten : null, hasMeds: isServing ? hasMeds : null);
 }

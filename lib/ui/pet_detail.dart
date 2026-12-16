@@ -42,7 +42,6 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
     final foods = ref.list(foodsProvider);
     final foodById = {for (final f in foods) f.id: f};
     final names = {for (final m in ref.list(membersProvider)) m.id: m.name};
-    final meals = ref.list(mealsProvider).where((m) => m.petId == petId).toList();
     final health = ref.list(healthProvider).where((h) => h.petId == petId).toList();
     final presence = ref.list(presenceProvider).where((p) => p.petId == petId).toList()..sort((a, b) => b.timestamp.compareTo(a.timestamp));
     final meds = ref.list(medsProvider).where((d) => d.petId == petId).toList();
@@ -50,14 +49,17 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
     final stations = ref.list(stationsProvider);
     final visits = ref.list(stationVisitsProvider);
     final fills = ref.list(stationFeedingsProvider);
-    final stationNames = {for (final s in stations) s.id: s.name};
-    final feedings = {for (final m in meals) m.feedingId};
-    // Fed at a station: shown on the meal, not again as a station visit.
-    final stationMeals = stationMealsFor(petId, visits, fills, stations).where((sm) => !feedings.contains(sm.visit.feedingId)).toList();
-    final fedAt = <String, List<String>>{};
-    for (final v in visits.where((v) => v.petId == petId && v.feedingId != null && feedings.contains(v.feedingId))) {
-      fedAt.putIfAbsent(v.feedingId!, () => []).add(stationNames[v.stationId] ?? 'a station');
-    }
+    final bowls = allBowls(ref.list(petsProvider), stations);
+    final bowlNames = {for (final s in bowls) s.id: s.name};
+    final own = bowlIdFor(petId);
+    // Everything this pet ate, at its own bowl or a station.
+    final feedings = feedingsFor(petId, feedingsOf(fills, visits));
+    final ateVisits = {
+      for (final f in feedings)
+        for (final v in f.eaters) v.id,
+    };
+    final seenVisits = visits.where((v) => v.petId == petId && !ateVisits.contains(v.id)).toList();
+    final stationMeals = stationMealsFor(petId, visits, fills, bowls);
     final now = nowMs();
     final startOfToday = dateOnly(DateTime.now()).millisecondsSinceEpoch;
 
@@ -68,35 +70,29 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
 
     final timeline = <_Entry>[
       // One line per feeding ("Fed wet and dry"); the foods are the detail.
-      for (final g in feedingsOf(meals))
+      for (final g in feedings)
         _Entry(
-          g.first.timestamp,
-          '${g.first.topOff ? '➕' : '🍽️'} ${fedLabel(g.map((m) => m.foodType), topOff: g.first.topOff)}${g.any((m) => m.liked) ? '  👍' : ''}${g.any((m) => m.hasMeds) ? '  💊' : ''}',
-          Col.meals,
+          g.time,
+          '${g.topOff ? '➕' : '🍽️'} ${g.label}${g.eaters.any((v) => v.petId == petId && v.liked) ? '  👍' : ''}${g.servings.any((m) => m.hasMeds) ? '  💊' : ''}',
+          Col.stationFeedings,
           g.first,
           detail: [
-            for (final m in g)
+            for (final m in g.servings)
               [
                 [foodById[m.foodId]?.brand, foodById[m.foodId]?.description].where((s) => s != null && s.isNotEmpty).join(' · '),
                 if (m.portion < 4) '${quartersLabel(m.portion)} serving',
               ].where((s) => s.isNotEmpty).join(', '),
-            if (fedAt[g.first.feedingId] case final at?) 'At ${at.join(' and ')}',
+            if (g.stationId != own) 'At ${bowlNames[g.stationId] ?? 'a station'}',
+            if (g.eaters.length > 1) 'shared with ${plural(g.eaters.length - 1, 'other')}',
+            g.eaten,
           ].where((s) => s.isNotEmpty).join(' · '),
-          photo: g.map((m) => m.photoPath).whereType<String>().firstOrNull,
+          photo: g.servings.map((m) => m.photoPath).whereType<String>().firstOrNull,
           notes: g.first.notes,
           who: names[g.first.memberId],
         ),
-      for (final m in meals.where((m) => m.pickedUpAt != null && !m.topOff))
-        _Entry(
-          m.pickedUpAt!,
-          '🥣 Picked up ${FoodType.from(m.foodType).label.toLowerCase()}',
-          Col.meals,
-          m,
-          detail: [
-            m.quartersEaten >= 0 ? eatenLabel(m.quartersEaten).capitalized : 'Amount unknown',
-            'put down ${clockTime(m.timestamp)}',
-          ].join(' · '),
-        ),
+      // Pick-ups of the pet's own bowl.
+      for (final m in fills.where((f) => f.stationId == own && f.isCleared))
+        _Entry(m.timestamp, '🧹 ${pickupLabel(fills, m)}', Col.stationFeedings, m, who: names[m.memberId]),
       for (final h in health)
         _Entry(
           h.timestamp,
@@ -108,16 +104,14 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
           who: names[h.memberId],
         ),
       for (final d in meds) _Entry(d.timestamp, d.label, Col.meds, d, notes: d.notes, who: names[d.memberId]),
-      for (final sm in stationMeals)
+      for (final v in seenVisits)
         _Entry(
-          sm.visit.timestamp,
-          '${sm.servings.isEmpty ? '👀 Seen' : '🥣 Ate'} at ${sm.stationName}${sm.visit.liked ? '  👍' : ''}',
+          v.timestamp,
+          '👀 Seen at ${bowlNames[v.stationId] ?? 'a station'}${v.liked ? '  👍' : ''}',
           Col.stationVisits,
-          sm.visit,
-          detail: [
-            sm.servings.map((f) => foodById[f.foodId]?.name).whereType<String>().toSet().join(' + '),
-            if (sm.petsSharing > 1) 'shared with ${plural(sm.petsSharing - 1, 'other')}',
-          ].where((s) => s.isNotEmpty).join(' · '),
+          v,
+          notes: v.notes,
+          who: names[v.memberId],
         ),
       for (final w in walks) _Entry(w.timestamp, '🦮 Walk · ${walkSummary(w.minutes, w.meters)}', Col.walks, w, notes: w.notes, who: names[w.memberId]),
       for (final p in presence) _Entry(p.timestamp, p.arrived ? '🏠 Arrived' : '🌳 Left', Col.presence, p, notes: p.notes, who: names[p.memberId]),
@@ -129,7 +123,11 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
       appBar: AppBar(
         title: Text(pet.name),
         actions: [
-          IconButton(tooltip: "Share ${pet.name}'s day", icon: const Icon(Icons.share), onPressed: () => showDayReport(context, ref, petId: petId)),
+          IconButton(
+            tooltip: "Share ${pet.name}'s day",
+            icon: const Icon(Icons.share),
+            onPressed: () => showDayReport(context, ref, petId: petId),
+          ),
           IconButton(
             onPressed: () => open(PetEditScreen(petId: petId)),
             icon: const Icon(Icons.edit),
@@ -167,13 +165,14 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
           const SizedBox(height: 12),
           _todayCard(
             context,
-            meals.where((m) => m.timestamp >= startOfToday).toList(),
+            feedings.where((f) => f.time >= startOfToday).toList(),
+            bowlNames,
+            own,
             health.where((h) => h.timestamp >= startOfToday).toList(),
             meds.where((d) => d.timestamp >= startOfToday).toList(),
             names,
             now,
             walks: pet.walks ? walks.where((w) => w.timestamp >= startOfToday).toList() : null,
-            atStations: pet.outdoor ? stationMeals.where((sm) => sm.visit.feedingId != null && sm.visit.timestamp >= startOfToday).toList() : const [],
           ),
           if (upcoming.isNotEmpty) ...[
             const SizedBox(height: 12),
@@ -202,7 +201,7 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
             if (timeline.isEmpty) const EmptyState('📋', 'Nothing logged yet', 'Meals and health notes will show up here.'),
             for (final e in timeline) _entryCard(context, e),
           ] else
-            ..._favorites(context, foodScores(petId, meals, stationMeals, foods)),
+            ..._favorites(context, foodScores(petId, stationMeals, foods)),
           const SizedBox(height: 24),
         ],
       ),
@@ -211,16 +210,16 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
 
   Widget _todayCard(
     BuildContext context,
-    List<Meal> meals,
+    List<Feeding> feedings,
+    Map<String, String> bowlNames,
+    String own,
     List<HealthEvent> health,
     List<MedDose> meds,
     Map<String, String> names,
     int now, {
     List<Walk>? walks,
-    List<PetStationMeal> atStations = const [],
   }) {
-    final feedings = meals.map((m) => m.feedingId ?? '${m.timestamp}').toSet().length;
-    final last = meals.isEmpty ? null : meals.reduce((a, b) => a.timestamp > b.timestamp ? a : b);
+    final last = feedings.firstOrNull;
     final counts = <HealthType, int>{};
     for (final h in health) {
       final t = HealthType.from(h.type);
@@ -236,15 +235,12 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
           spacing: 6,
           children: [
             const SectionLabel('Today'),
-            if (atStations.isNotEmpty)
-              Text(
-                '🍽️ At stations ${plural(atStations.length, 'time')} · last ${atStations.first.stationName} ${clockTime(atStations.first.visit.timestamp, now)}',
-              ),
-            if (atStations.isEmpty || meals.isNotEmpty)
             Text(
               last == null
                   ? '🍽️ Not fed yet today'
-                  : '🍽️ Fed ${plural(feedings, 'time')} · last ${clockTime(last.timestamp, now)}${names[last.memberId] != null ? ' by ${names[last.memberId]}' : ''}',
+                  : '🍽️ Fed ${plural(feedings.length, 'time')} · last ${clockTime(last.time, now)}'
+                        '${last.stationId != own ? ' at ${bowlNames[last.stationId] ?? 'a station'}' : ''}'
+                        '${names[last.first.memberId] != null ? ' by ${names[last.first.memberId]}' : ''}',
             ),
             if (walks != null)
               Text(

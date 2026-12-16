@@ -10,7 +10,6 @@ class ReportData {
   ReportData({
     required this.pets,
     required this.foods,
-    required this.meals,
     required this.health,
     required this.meds,
     required this.presence,
@@ -22,7 +21,6 @@ class ReportData {
   });
   final List<Pet> pets;
   final List<Food> foods;
-  final List<Meal> meals;
   final List<HealthEvent> health;
   final List<MedDose> meds;
   final List<PresenceEvent> presence;
@@ -41,11 +39,13 @@ String dayReport(ReportData d, DateTime day, {String? petId, bool full = false})
   bool inDay(int t) => t >= start && t < end;
   final dateLabel = DateFormat('EEE, MMM d').format(day);
   final foods = {for (final f in d.foods) f.id: f};
-  final stationNames = {for (final s in d.stations) s.id: s.name};
+  final bowls = allBowls(d.pets, d.stations);
+  final stationNames = {for (final s in bowls) s.id: s.name};
+  final allFeedings = feedingsOf(d.fills, d.visits);
   final pets = petId == null ? ([...d.pets]..sort((a, b) => a.createdAt.compareTo(b.createdAt))) : d.pets.where((p) => p.id == petId).toList();
 
   // The food is a detail after the headline: "Fed wet and dry (Tuna, Chicken + Kibble)".
-  String foodsOf(List<Meal> g) {
+  String foodsOf(List<StationFeeding> g) {
     final names = [
       for (final m in g)
         if (foods[m.foodId] case final f?) '${f.name}${f.flavor.isNotEmpty ? ', ${f.flavor}' : ''}',
@@ -69,7 +69,7 @@ String dayReport(ReportData d, DateTime day, {String? petId, bool full = false})
     for (final pet in pets) {
       final presence = newest(d.presence.where((p) => p.petId == pet.id && inDay(p.timestamp)), (p) => p.timestamp);
       final walk = newest(d.walks.where((w) => w.petId == pet.id && inDay(w.timestamp)), (w) => w.timestamp);
-      final ate = lastAte(pet, d.meals, d.visits, d.stations, before: asOf);
+      final ate = lastAte(pet, d.fills, d.visits, bowls, before: asOf);
       final counts = <HealthType, int>{};
       for (final h in d.health.where((h) => h.petId == pet.id && inDay(h.timestamp))) {
         final t = HealthType.from(h.type);
@@ -124,27 +124,17 @@ String dayReport(ReportData d, DateTime day, {String? petId, bool full = false})
 
   for (final pet in pets) {
     final lines = <(int, String)>[];
-    final meals = d.meals.where((m) => m.petId == pet.id).toList();
-    final fedAt = <String, Set<String>>{};
-    for (final v in d.visits.where((v) => v.petId == pet.id && v.feedingId != null)) {
-      fedAt.putIfAbsent(v.feedingId!, () => {}).add(stationNames[v.stationId] ?? 'a station');
-    }
-    final feedings = <String, List<Meal>>{};
-    for (final m in meals.where((m) => inDay(m.timestamp))) {
-      feedings.putIfAbsent(m.feedingId ?? m.id, () => []).add(m);
-    }
-    for (final g in feedings.values) {
-      final at = fedAt[g.first.feedingId];
+    final feedings = feedingsFor(pet.id, allFeedings).where((f) => inDay(f.time)).toList();
+    for (final f in feedings) {
+      final at = f.stationId == bowlIdFor(pet.id) ? '' : ' at ${stationNames[f.stationId] ?? 'a station'}';
+      final eaten = f.eaten;
       lines.add((
-        g.first.timestamp,
-        '${g.first.topOff ? '➕' : '🍽️'} ${fedLabel(g.map((m) => m.foodType), topOff: g.first.topOff)}${foodsOf(g)}${at == null ? '' : ' at ${at.join(' and ')}'}${note(g.first.notes)}',
+        f.time,
+        '${f.topOff ? '➕' : '🍽️'} ${f.label}${foodsOf(f.servings)}$at${eaten.isEmpty ? '' : ', $eaten'}${note(f.first.notes)}',
       ));
     }
-    for (final m in meals.where((m) => m.pickedUpAt != null && !m.topOff && inDay(m.pickedUpAt!))) {
-      lines.add((
-        m.pickedUpAt!,
-        '🥣 Picked up ${FoodType.from(m.foodType).label.toLowerCase()}${m.quartersEaten >= 0 ? ': ${eatenLabel(m.quartersEaten)}' : ''}',
-      ));
+    for (final m in d.fills.where((f) => f.isCleared && f.stationId == bowlIdFor(pet.id) && inDay(f.timestamp))) {
+      lines.add((m.timestamp, '🧹 ${pickupLabel(d.fills, m)}'));
     }
     final counts = <HealthType, int>{};
     for (final h in d.health.where((h) => h.petId == pet.id && inDay(h.timestamp))) {
@@ -161,9 +151,9 @@ String dayReport(ReportData d, DateTime day, {String? petId, bool full = false})
     for (final w in d.walks.where((w) => w.petId == pet.id && inDay(w.timestamp))) {
       lines.add((w.timestamp, '🦮 Walk, ${walkSummary(w.minutes, w.meters)}${note(w.notes)}'));
     }
-    final mealFeedings = {for (final m in meals) m.feedingId};
-    for (final v in d.visits.where((v) => v.petId == pet.id && inDay(v.timestamp) && !mealFeedings.contains(v.feedingId))) {
-      lines.add((v.timestamp, '🥣 Ate at ${stationNames[v.stationId] ?? 'a station'}${v.liked ? ' 👍' : ''}'));
+    final fedVisits = {for (final f in feedings) for (final v in f.eaters) v.id};
+    for (final v in d.visits.where((v) => v.petId == pet.id && inDay(v.timestamp) && !fedVisits.contains(v.id))) {
+      lines.add((v.timestamp, '👀 Seen at ${stationNames[v.stationId] ?? 'a station'}${v.liked ? ' 👍' : ''}'));
     }
     lines.sort((a, b) => a.$1.compareTo(b.$1));
 
@@ -185,7 +175,9 @@ String dayReport(ReportData d, DateTime day, {String? petId, bool full = false})
   if (petId == null && d.stations.isNotEmpty) {
     final lines = <(int, String)>[];
     final groups = <String, List<StationFeeding>>{};
-    for (final f in d.fills.where((f) => inDay(f.timestamp))) {
+    // Shared bowls only; a pet's own bowl is on the pet's lines.
+    final shared = {for (final s in d.stations) s.id};
+    for (final f in d.fills.where((f) => inDay(f.timestamp) && shared.contains(f.stationId))) {
       groups.putIfAbsent('${f.stationId}|${f.feedingId}', () => []).add(f);
     }
     for (final g in groups.values) {

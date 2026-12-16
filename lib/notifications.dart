@@ -118,7 +118,8 @@ class Notifications {
 
   /// Replaces every scheduled reminder with the coming occurrences of [reminders].
   /// [alerts] (evening pick-up, old dry bowls) ring on every phone.
-  Future<void> reschedule(List<Reminder> reminders, List<Pet> pets, String? me, [List<CareAlert> alerts = const []]) async {
+  /// [chores] are this phone's person's chores.
+  Future<void> reschedule(List<Reminder> reminders, List<Pet> pets, String? me, [List<CareAlert> alerts = const [], List<CareAlert> chores = const []]) async {
     if (!_ready) return;
     final now = nowMs();
     final until = now + _daysAhead * 24 * 3600 * 1000;
@@ -133,12 +134,14 @@ class Notifications {
     }
     upcoming.sort((a, b) => a.$1.compareTo(b.$1));
     final chosenAlerts = alerts.where((a) => a.at > now).take(20).toList();
-    final chosen = upcoming.take(_maxScheduled - chosenAlerts.length).toList();
+    final chosenChores = chores.where((a) => a.at > now).take(20).toList();
+    final chosen = upcoming.take(_maxScheduled - chosenAlerts.length - chosenChores.length).toList();
 
     // Skip the work if nothing changed since last time.
     final key =
         chosen.map((e) => '${e.$2.id}@${e.$1}:${e.$2.title}:${names[e.$2.petId]}:${e.$2.notes}').join(',') +
-        chosenAlerts.map((a) => '|${a.at}:${a.title}').join();
+        chosenAlerts.map((a) => '|${a.at}:${a.title}').join() +
+        chosenChores.map((a) => '#${a.at}:${a.title}').join();
     if (key == _lastKey) return;
     _lastKey = key;
 
@@ -191,6 +194,27 @@ class Notifications {
         title: a.title,
         body: a.body,
         payload: 'care|pickup|${a.at}',
+      );
+    }
+    for (var i = 0; i < chosenChores.length; i++) {
+      final a = chosenChores[i];
+      await _plugin.zonedSchedule(
+        id: 2000 + i,
+        scheduledDate: tz.TZDateTime.fromMillisecondsSinceEpoch(tz.local, a.at),
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'chores',
+            'Chores',
+            channelDescription: 'Your chores, when they are due and if they are still not done',
+            importance: Importance.high,
+            priority: Priority.high,
+          ),
+          iOS: DarwinNotificationDetails(),
+        ),
+        androidScheduleMode: mode,
+        title: a.title,
+        body: a.body,
+        payload: 'care|chores|${a.at}',
       );
     }
   }

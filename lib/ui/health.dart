@@ -17,7 +17,7 @@ class HealthScreen extends ConsumerStatefulWidget {
 }
 
 class _HealthScreenState extends ConsumerState<HealthScreen> {
-  final counts = {for (final t in HealthType.values) t: 0};
+  final counts = {for (final t in HealthType.symptoms) t: 0};
   final notes = TextEditingController();
   final meds = <MedForm>[];
   String? photoPath, memberId;
@@ -54,7 +54,7 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
         children: [
           Text('What happened? Tap each one, and use + if it happened more than once.', style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: 8),
-          for (final t in HealthType.values)
+          for (final t in HealthType.symptoms)
             Card(
               color: counts[t]! > 0 ? scheme.primaryContainer : scheme.surfaceContainerLow,
               child: InkWell(
@@ -100,7 +100,7 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
                     final time = when ?? nowMs();
                     var photoUsed = false;
                     final events = [
-                      for (final t in HealthType.values)
+                      for (final t in HealthType.symptoms)
                         if (counts[t]! > 0)
                           HealthEvent(
                             petId: widget.petId,

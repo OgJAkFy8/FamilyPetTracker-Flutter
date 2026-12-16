@@ -7,10 +7,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'firebase_options.dart';
 import 'data/care_alerts.dart';
+import 'data/chores.dart';
 import 'data/models.dart';
 import 'notifications.dart';
 import 'state.dart';
 import 'ui/calendar.dart';
+import 'ui/chores.dart';
 import 'ui/home.dart';
 import 'ui/settings.dart';
 import 'ui/sign_in.dart';
@@ -97,8 +99,10 @@ class _MainTabsState extends ConsumerState<MainTabs> {
     _pending = null;
     final r = reminders.where((r) => r.id == t.reminderId).firstOrNull;
     if (t.done && r != null) ref.read(storeProvider).setReminderDone(r, t.at, true);
-    setState(() => tab = 1);
+    setState(() => tab = _calendarTab);
   }
+
+  int get _calendarTab => ref.read(choresOnProvider) ? 2 : 1;
 
   void _reschedule() {
     final store = ref.read(storeProvider);
@@ -115,6 +119,15 @@ class _MainTabsState extends ConsumerState<MainTabs> {
         foodDownOutside: stations.any((s) => store.lastFill(s.id, now).isNotEmpty),
         pets: ref.read(petsProvider).value ?? const [],
         fills: ref.read(stationFeedingsProvider).value ?? const [],
+      ),
+      choreAlerts(
+        ref.read(choreBookProvider),
+        me: ref.read(currentMemberIdProvider),
+        members: ref.read(membersProvider).value ?? const [],
+        pets: ref.read(petsProvider).value ?? const [],
+        stations: stations,
+        now: now,
+        points: ref.read(chorePointsProvider),
       ),
     );
   }
@@ -142,6 +155,14 @@ class _MainTabsState extends ConsumerState<MainTabs> {
       convert();
     });
     ref.listen(pickupSettingsProvider, (_, _) => _reschedule());
+    ref.listen(choreBookProvider, (_, _) => _reschedule());
+    ref.listen(chorePointsProvider, (_, _) => _reschedule());
+    ref.listen(membersProvider, (_, _) => _reschedule());
+    // Keep the same page open when the Chores tab appears or goes away.
+    ref.listen(choresOnProvider, (before, on) {
+      if (before == on || tab == 0) return;
+      setState(() => tab = on ? tab + 1 : (tab == 1 ? 0 : tab - 1));
+    });
 
     final reminders = ref.list(remindersProvider);
     final badge = calendarBadgeColor(reminders);
@@ -162,7 +183,15 @@ class _MainTabsState extends ConsumerState<MainTabs> {
         ),
       );
     }
-    final pages = [HomeScreen(onOpenSettings: () => setState(() => tab = 2)), const CalendarScreen(), const SettingsScreen()];
+    // Chores gets its own tab once someone is moved into Settings → Chores.
+    final chores = ref.watch(choresOnProvider);
+    final pages = [
+      HomeScreen(onOpenSettings: () => setState(() => tab = chores ? 3 : 2)),
+      if (chores) const ChoresScreen(),
+      const CalendarScreen(),
+      const SettingsScreen(),
+    ];
+    if (tab >= pages.length) tab = pages.length - 1;
     return Scaffold(
       body: Column(
         children: [
@@ -177,6 +206,11 @@ class _MainTabsState extends ConsumerState<MainTabs> {
         onDestinationSelected: (i) => setState(() => tab = i),
         destinations: [
           const NavigationDestination(icon: Icon(Icons.pets), label: 'Pets'),
+          if (chores)
+            NavigationDestination(
+              icon: Badge(isLabelVisible: ref.watch(myOpenChoresProvider) > 0, label: Text('${ref.watch(myOpenChoresProvider)}'), child: const Icon(Icons.checklist)),
+              label: 'Chores',
+            ),
           NavigationDestination(
             icon: Badge(isLabelVisible: badge != null, backgroundColor: badge, smallSize: 9, child: const Icon(Icons.calendar_month)),
             label: 'Calendar',

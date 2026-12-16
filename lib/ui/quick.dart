@@ -49,6 +49,9 @@ class QuickActions extends ConsumerWidget {
     final poop = b('💩', 'Poop', () => health(HealthType.poop));
     final vomit = b('🤢', 'Vomit', () => health(HealthType.vomit));
     final hairball = b('🧶', 'Hairball', () => health(HealthType.hairball));
+    // Care, not symptoms: fresh water and a scooped litter box (these check off chores).
+    final water = b('💧', 'Water', () => health(HealthType.water));
+    final litter = b('🪣', 'Litter', () => health(HealthType.litter));
     final meds = b('💊', 'Meds', () => showMedSheet(context, ref, pet));
     final walk = b('🦮', 'Walk', () => open(WalkScreen(petId: pet.id)));
     final arrived = b('🏠', 'Arrived', () => presence(true));
@@ -61,9 +64,9 @@ class QuickActions extends ConsumerWidget {
     // Everything else is under More.
     final (main, more) = pet.outdoor
         ? (hasStations
-              ? ([feed, seen, arrived, left], [pickUp, pee, poop, vomit, hairball, meds, if (pet.walks) walk])
-              : ([feed, pickUp, arrived, left], [pee, poop, vomit, hairball, meds, if (pet.walks) walk]))
-        : ([feed, pickUp, pee, poop, vomit, if (pet.walks) walk], [hairball, meds, if (hasStations) seen]);
+              ? ([feed, seen, arrived, left], [pickUp, pee, poop, vomit, hairball, meds, water, if (pet.walks) walk])
+              : ([feed, pickUp, arrived, left], [pee, poop, vomit, hairball, meds, water, if (pet.walks) walk]))
+        : ([feed, pickUp, pee, poop, vomit, if (pet.walks) walk], [hairball, meds, water, litter, if (hasStations) seen]);
     final buttons = <_Button>[...main, b('📝', 'More', () => _showMore(context, pet, more, () => open(HealthScreen(petId: pet.id))))];
 
     return _grid(context, buttons, columns: buttons.length <= 4 ? 4 : 3);
@@ -88,13 +91,17 @@ Widget _grid(BuildContext context, List<_Button> buttons, {int columns = 4}) => 
           borderRadius: BorderRadius.circular(16),
           onTap: onTap,
           onLongPress: onLong,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              EmojiText(emoji, style: const TextStyle(fontSize: 30)),
-              const SizedBox(height: 4),
-              Text(label, style: Theme.of(context).textTheme.labelLarge),
-            ],
+          // Shrinks to fit on small phones and with large text.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                EmojiText(emoji, style: const TextStyle(fontSize: 30)),
+                const SizedBox(height: 4),
+                Text(label, style: Theme.of(context).textTheme.labelLarge),
+              ],
+            ),
           ),
         ),
       ),

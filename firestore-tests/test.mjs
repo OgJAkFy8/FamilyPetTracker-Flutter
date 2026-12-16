@@ -44,6 +44,8 @@ await check('kid reads pets', assertSucceeds(getDocs(collection(kid, 'households
 await check('kid logs a meal', assertSucceeds(setDoc(doc(kid, 'households', HID, 'meals', 'm1'), { petId: 'p', quartersEaten: 2, notes: '' })));
 await check('kid logs a walk', assertSucceeds(setDoc(doc(kid, 'households', HID, 'walks', 'w1'), { petId: 'p', minutes: 20, meters: 1500, notes: '' })));
 await check('kid logs a reminder', assertSucceeds(setDoc(doc(kid, 'households', HID, 'reminders', 'r1'), { title: 'Pill', timeMillis: 1 })));
+await check('kid checks off a chore', assertSucceeds(setDoc(doc(kid, 'households', HID, 'chore_marks', 'cm1'), { choreId: 'c1', day: '2026-12-13', mark: 'DONE', notes: '' })));
+await check('kid cannot hand out chores', assertFails(setDoc(doc(kid, 'households', HID, 'chores', 'c1'), { name: 'Nothing', kind: 'CUSTOM' })));
 await check('kid cannot add a pet', assertFails(setDoc(doc(kid, 'households', HID, 'pets', 'p1'), { name: 'Fake' })));
 await check('kid cannot change family', assertFails(setDoc(doc(kid, 'households', HID, 'members', 'x'), { name: 'X' })));
 await check('kid cannot rename household', assertFails(updateDoc(doc(kid, 'households', HID), { name: 'Mine' })));
@@ -56,6 +58,8 @@ await check('kid cannot delete household', assertFails(deleteDoc(doc(kid, 'house
 
 // Head of household
 await check('head adds a pet', assertSucceeds(setDoc(doc(dad, 'households', HID, 'pets', 'p1'), { name: 'Frankie', species: 'Cat' })));
+await check('head adds a chore', assertSucceeds(setDoc(doc(dad, 'households', HID, 'chores', 'c1'), { name: '', kind: 'FEED', petId: 'p1', stationId: null, assignees: 'kid', rotate: 'NONE', weekdays: '1234567', dueMinutes: 420, graceMinutes: 120, points: 2, createdAt: 1 })));
+await check('head moves someone into Chores', assertSucceeds(setDoc(doc(dad, 'households', HID, 'members', 'k'), { name: 'Maya', chores: true })));
 await check('head finds household by membership', assertSucceeds(getDocs(query(collection(dad, 'households'), where('memberUids', 'array-contains', 'dad')))));
 await check('outsider cannot query for others', assertFails(getDocs(query(collection(mallory, 'households'), where('memberUids', 'array-contains', 'dad')))));
 await check('head cannot add a stranger directly', assertFails(updateDoc(doc(dad, 'households', HID), { memberUids: arrayUnion('stranger') })));

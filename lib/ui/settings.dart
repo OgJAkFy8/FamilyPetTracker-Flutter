@@ -394,7 +394,7 @@ class _ChoresSettings extends ConsumerWidget {
       children: [
         Text(
           doing.isEmpty
-              ? 'Chores is off. Move someone in to turn on a Chores tab, where you hand out jobs like feeding, water and the litter box, and they earn points.'
+              ? 'Chores is off. Move someone in to turn on a Chores tab, where you hand out jobs like feeding, water and the litter box, with a reminder when each is due.'
               : 'Chores is on for everyone in the household.',
           style: small,
         ),
@@ -406,6 +406,14 @@ class _ChoresSettings extends ConsumerWidget {
         Wrap(spacing: 8, runSpacing: 4, children: [for (final m in notDoing) chip(m, false)]),
         if (isHead) Text('Tap a name to move it. Moving everyone out hides Chores again; past chores and points are kept.', style: small),
         if (!isHead) Text('Only the head of household can change who does chores.', style: small),
+        if (doing.isNotEmpty)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Points and stars'),
+            subtitle: const Text('Off: chores are reminders that check themselves off. On (this phone): points, streaks, and a check by someone else.'),
+            value: ref.watch(chorePointsProvider),
+            onChanged: (v) => ref.read(chorePointsProvider.notifier).set(v),
+          ),
       ],
     );
   }

@@ -117,4 +117,20 @@ void main() {
     expect(book.points(DateTime(2026, 12, 13), now), isEmpty);
     expect(book.awaitingCheck(now), isEmpty);
   });
+
+  test('chore reminders: when due, and a nudge if still not done; points only when on', () {
+    final c = Chore(kind: ChoreKind.feed.key, petId: 'frankie', assignees: ['sam'], dueMinutes: 7 * 60, graceMinutes: 60, createdAt: start);
+    final book = ChoreBook(chores: [c]);
+    final members = [Member(id: 'sam', name: 'Sam', chores: true)];
+    final pets = [Pet(id: 'frankie', name: 'Frankie')];
+    final now = ms(2026, 12, 9, 6);
+    var alerts = choreAlerts(book, me: 'sam', members: members, pets: pets, stations: const [], now: now);
+    expect(alerts.first.at, ms(2026, 12, 9, 7));
+    expect(alerts.first.body, 'Your chore');
+    expect(alerts[1].title, startsWith('⏰ Still to do'));
+    expect(alerts[1].body, isNot(contains('points')));
+    alerts = choreAlerts(book, me: 'sam', members: members, pets: pets, stations: const [], now: now, points: true);
+    expect(alerts.first.body, contains('⭐'));
+    expect(choreAlerts(book, me: 'mia', members: members, pets: pets, stations: const [], now: now), isEmpty, reason: 'only your own chores');
+  });
 }

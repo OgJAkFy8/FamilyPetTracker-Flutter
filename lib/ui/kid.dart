@@ -77,7 +77,7 @@ class _KidHomeState extends ConsumerState<KidHome> {
           _MyJobs(me: me),
         ),
       ('Pets', icon('🐾'), const _Pets()),
-      if (jobs) ('My stars', icon('⭐'), _MyStars(me: me)),
+      if (jobs && ref.watch(chorePointsProvider)) ('My stars', icon('⭐'), _MyStars(me: me)),
       // Regular-size text: the calendar grid is laid out for it.
       (
         'Calendar',
@@ -154,7 +154,7 @@ class _MyJobs extends ConsumerWidget {
     final now = nowMs();
     final mine = book.day(DateTime.now(), now).where((cd) => cd.doers.contains(me.id)).toList();
     final done = mine.where((cd) => cd.state.finished).length;
-    final toCheck = book.awaitingCheck(now).where((cd) => cd.canValidate(me.id)).toList();
+    final toCheck = !ref.watch(chorePointsProvider) ? const <ChoreDay>[] : book.awaitingCheck(now).where((cd) => cd.canValidate(me.id)).toList();
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
 
@@ -233,13 +233,16 @@ class _JobCard extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     final kind = ChoreKind.from(cd.chore.kind);
     final label = title.replaceFirst('${kind.emoji} ', '');
+    final pts = ref.watch(chorePointsProvider);
+    final worth = pts ? ' · ${cd.chore.points} ⭐' : '';
     final (color, line) = switch (cd.state) {
+      ChoreState.done || ChoreState.late when !pts => (Colors.green, 'Done! 🎉'),
       ChoreState.done || ChoreState.late when cd.validated => (Colors.green, 'Done! +${cd.points} ⭐'),
       ChoreState.done || ChoreState.late => (Colors.orange, 'Done! ✋ Waiting for someone to check it'),
       ChoreState.excused => (scheme.outline, 'Day off from this one 🏖️'),
-      ChoreState.upcoming => (scheme.onSurfaceVariant, 'Do it by ${formatTime(cd.due)} · ${cd.chore.points} ⭐'),
-      ChoreState.due => (scheme.primary, 'Time to do it! · ${cd.chore.points} ⭐'),
-      ChoreState.overdue => (Colors.red, 'Oops, it\'s late! Still worth ${(cd.chore.points + 1) ~/ 2} ⭐'),
+      ChoreState.upcoming => (scheme.onSurfaceVariant, 'Do it by ${formatTime(cd.due)}$worth'),
+      ChoreState.due => (scheme.primary, 'Time to do it!$worth'),
+      ChoreState.overdue => (Colors.red, pts ? 'Oops, it\'s late! Still worth ${(cd.chore.points + 1) ~/ 2} ⭐' : 'Oops, it\'s late! Do it now'),
     };
     return Card(
       color: cd.state.finished ? scheme.surfaceContainerLow : null,

@@ -13,7 +13,7 @@ void main() {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.75;
     addTearDown(tester.view.reset);
-    SharedPreferences.setMockInitialValues({'currentMemberId': 'mia'});
+    SharedPreferences.setMockInitialValues({'currentMemberId': 'mia', 'chorePoints': true});
     final prefs = await SharedPreferences.getInstance();
     final yesterday = DateTime.now().subtract(const Duration(days: 1));
     final created = DateTime(yesterday.year, yesterday.month, yesterday.day).millisecondsSinceEpoch;

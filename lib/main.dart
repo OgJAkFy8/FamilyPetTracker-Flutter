@@ -128,6 +128,7 @@ class _MainTabsState extends ConsumerState<MainTabs> {
         pets: ref.read(petsProvider).value ?? const [],
         stations: stations,
         now: now,
+        points: ref.read(chorePointsProvider),
       ),
     );
   }
@@ -156,6 +157,7 @@ class _MainTabsState extends ConsumerState<MainTabs> {
     });
     ref.listen(pickupSettingsProvider, (_, _) => _reschedule());
     ref.listen(choreBookProvider, (_, _) => _reschedule());
+    ref.listen(chorePointsProvider, (_, _) => _reschedule());
     ref.listen(membersProvider, (_, _) => _reschedule());
     // Keep the same page open when the Chores tab appears or goes away.
     ref.listen(choresOnProvider, (before, on) {

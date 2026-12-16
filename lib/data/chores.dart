@@ -5,6 +5,7 @@
 import 'care_alerts.dart';
 import 'models.dart';
 import 'reminder_logic.dart';
+import '../util/format.dart';
 
 /// "2026-12-13", the day a [ChoreMark] is for.
 String dayKey(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
@@ -268,6 +269,7 @@ List<CareAlert> choreAlerts(
   required List<Pet> pets,
   required List<Station> stations,
   required int now,
+  bool points = false,
 }) {
   if (me == null || !members.any((m) => m.id == me && m.chores)) return const [];
   final names = {for (final p in pets) p.id: p.name, for (final s in stations) s.id: s.name};
@@ -283,9 +285,9 @@ List<CareAlert> choreAlerts(
     final d = DateTime(today.year, today.month, today.day + i);
     for (final cd in book.day(d, now)) {
       if (!cd.doers.contains(me) || cd.state.finished) continue;
-      if (cd.due > now) alerts.add(CareAlert(cd.due, title(cd.chore), 'Your chore · ${cd.chore.points} ⭐'));
+      if (cd.due > now) alerts.add(CareAlert(cd.due, title(cd.chore), points ? 'Your chore · ${cd.chore.points} ⭐' : 'Your chore'));
       final late = cd.due + cd.chore.graceMinutes * 60000;
-      if (i == 0 && late > now) alerts.add(CareAlert(late, '⏰ Still to do: ${title(cd.chore)}', 'Do it now for half points'));
+      if (i == 0 && late > now) alerts.add(CareAlert(late, '⏰ Still to do: ${title(cd.chore)}', points ? 'Do it now for half points' : 'It was due at ${formatTime(cd.due)}'));
     }
   }
   return alerts..sort((a, b) => a.at.compareTo(b.at));

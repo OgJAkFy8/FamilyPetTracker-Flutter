@@ -1,5 +1,6 @@
 // Chores: today's jobs for the person holding this phone, everyone's jobs for the
-// head of household, this week's points and streaks, and setting chores up.
+// head of household, and setting chores up. Points and streaks only when turned on
+// in Settings.
 // Only shown once someone has been moved into Settings → Chores.
 
 import 'dart:async';
@@ -67,12 +68,13 @@ class _ChoresScreenState extends ConsumerState<ChoresScreen> {
     final me = ref.watch(currentMemberIdProvider);
     final meDoing = doing.any((m) => m.id == me);
     final head = isHeadOfHousehold(ref);
+    final pts = ref.watch(chorePointsProvider);
     final now = nowMs();
     final today = dateOnly(DateTime.now());
     final todays = book.day(today, now);
     final mine = todays.where((cd) => cd.doers.contains(me)).toList();
     final week = book.points(weekStart(today), now);
-    final toCheck = book.awaitingCheck(now).where((cd) => cd.canValidate(me, head: head)).toList();
+    final toCheck = !pts ? const <ChoreDay>[] : book.awaitingCheck(now).where((cd) => cd.canValidate(me, head: head)).toList();
     final scheme = Theme.of(context).colorScheme;
     void open(Widget page) => Navigator.push(context, MaterialPageRoute(builder: (_) => page));
 
@@ -82,6 +84,7 @@ class _ChoresScreenState extends ConsumerState<ChoresScreen> {
       names: names,
       showWho: showWho,
       showDay: showDay,
+      points: pts,
       onTap: () => choreActions(context, ref, cd),
     );
 
@@ -100,8 +103,8 @@ class _ChoresScreenState extends ConsumerState<ChoresScreen> {
                 padding: const EdgeInsets.all(16),
                 child: Row(
                   children: [
-                    Expanded(child: _Stat('⭐', '${week[me] ?? 0}', 'points this week')),
-                    Expanded(child: _Stat('🔥', '${book.streak(now, memberId: me)}', 'day streak')),
+                    if (pts) Expanded(child: _Stat('⭐', '${week[me] ?? 0}', 'points this week')),
+                    if (pts) Expanded(child: _Stat('🔥', '${book.streak(now, memberId: me)}', 'day streak')),
                     Expanded(child: _Stat('✅', '${mine.where((c) => c.state.finished).length}/${mine.length}', 'done today')),
                   ],
                 ),
@@ -126,6 +129,7 @@ class _ChoresScreenState extends ConsumerState<ChoresScreen> {
           if (todays.isEmpty)
             Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(head ? 'No chores yet. Tap + to add one.' : 'No chores today.')),
           for (final cd in todays.where((cd) => head || !cd.doers.contains(me))) tile(cd, showWho: true),
+          if (pts) ...[
           const SizedBox(height: 16),
           const SectionLabel('This week'),
           const SizedBox(height: 4),
@@ -141,6 +145,7 @@ class _ChoresScreenState extends ConsumerState<ChoresScreen> {
               trailing: Text('${week[m.id] ?? 0} ⭐', style: Theme.of(context).textTheme.titleMedium),
             ),
           Text('Points count once someone else checks the job, on the day it was done. They start over every Sunday. On time earns full points, late earns half.', style: Theme.of(context).textTheme.bodySmall),
+          ],
           if (head) ...[
             const SizedBox(height: 16),
             const SectionLabel('All chores'),
@@ -148,7 +153,7 @@ class _ChoresScreenState extends ConsumerState<ChoresScreen> {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: EmojiText(choreTitle(c, petNames, stationNames)),
-                subtitle: Text(_scheduleLine(c, names)),
+                subtitle: Text(_scheduleLine(c, names, points: pts)),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => open(ChoreEditScreen(choreId: c.id)),
               ),
@@ -211,6 +216,7 @@ Future<void> choreActions(BuildContext context, WidgetRef ref, ChoreDay cd) asyn
   final names = {for (final m in members) m.id: m.name};
   final store = ref.read(storeProvider);
   final me = ref.read(currentMemberIdProvider);
+  final pts = ref.read(chorePointsProvider);
   final marked = (ref.read(choreMarksProvider).value ?? const <ChoreMark>[])
       .where((m) => m.choreId == cd.chore.id && m.day == dayKey(cd.day) && m.mark != ChoreMark.validated)
       .firstOrNull;
@@ -221,14 +227,14 @@ Future<void> choreActions(BuildContext context, WidgetRef ref, ChoreDay cd) asyn
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (cd.canValidate(me, head: head))
+          if (pts && cd.canValidate(me, head: head))
             ListTile(
               leading: const Icon(Icons.verified_outlined),
               title: const Text('Check it was done'),
               subtitle: Text('${cd.creditTo == null ? 'Its' : "${names[cd.creditTo] ?? '?'}'s"} ${cd.points} ⭐ count once it\'s checked'),
               onTap: () => Navigator.pop(c, 'validate'),
             ),
-          if (cd.validated && (head || me == cd.validatedBy))
+          if (pts && cd.validated && (head || me == cd.validatedBy))
             ListTile(leading: const Icon(Icons.remove_done), title: const Text('Take back the check'), onTap: () => Navigator.pop(c, 'unvalidate')),
           if (!cd.state.finished)
             ListTile(leading: const Icon(Icons.check_circle_outline), title: const Text('Do it now'), onTap: () => Navigator.pop(c, 'do')),
@@ -257,7 +263,7 @@ Future<void> choreActions(BuildContext context, WidgetRef ref, ChoreDay cd) asyn
             ListTile(
               leading: const Icon(Icons.beach_access_outlined),
               title: const Text('Excuse for today'),
-              subtitle: const Text("Sick day, sleepover: it won't break a streak"),
+              subtitle: Text(pts ? "Sick day, sleepover: it won't break a streak" : 'Sick day, sleepover: no reminder for it'),
               onTap: () => Navigator.pop(c, 'excuse'),
             ),
           if (head) ListTile(leading: const Icon(Icons.edit_outlined), title: const Text('Edit this chore'), onTap: () => Navigator.pop(c, 'edit')),
@@ -324,7 +330,7 @@ Future<(String?, int)?> _pickWhoAndWhen(BuildContext context, ChoreDay cd, List<
   );
 }
 
-String _scheduleLine(Chore c, Map<String, String> names) {
+String _scheduleLine(Chore c, Map<String, String> names, {bool points = true}) {
   const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   final when = c.weekdays.length == 7 ? 'Every day' : (c.weekdays.toList()..sort()).map((d) => days[d - 1]).join(', ');
   final who = c.assignees.map((id) => names[id] ?? '?').join(', ');
@@ -332,7 +338,7 @@ String _scheduleLine(Chore c, Map<String, String> names) {
   return [
     '$when at ${_minutesLabel(c.dueMinutes)}',
     if (who.isNotEmpty) rotate == Rotate.none || c.assignees.length < 2 ? who : '$who (${rotate == Rotate.daily ? 'turns each day' : 'turns each week'})',
-    '${c.points} ⭐',
+    if (points) '${c.points} ⭐',
   ].join(' · ');
 }
 
@@ -349,9 +355,10 @@ class _Stat extends StatelessWidget {
 }
 
 /// "Done 7:30 AM by Sam", "late", and whether its points are waiting for a check.
-String choreStatusLine(ChoreDay cd, Map<String, String> names) {
+String choreStatusLine(ChoreDay cd, Map<String, String> names, {bool points = true}) {
   final by = cd.doneBy != null ? ' by ${names[cd.doneBy] ?? '?'}' : '';
-  final stars = !cd.done
+  final worth = points ? ' · ${cd.chore.points} ⭐' : '';
+  final stars = !cd.done || !points
       ? ''
       : cd.validated
       ? ' · +${cd.points} ⭐ (checked by ${names[cd.validatedBy] ?? '?'})'
@@ -360,25 +367,33 @@ String choreStatusLine(ChoreDay cd, Map<String, String> names) {
     ChoreState.done => 'Done ${formatTime(cd.doneAt!)}$by$stars',
     ChoreState.late => 'Done late ${formatTime(cd.doneAt!)}$by$stars',
     ChoreState.excused => 'Excused',
-    ChoreState.upcoming => 'Due ${formatTime(cd.due)} · ${cd.chore.points} ⭐',
-    ChoreState.due => 'Due now (${formatTime(cd.due)}) · ${cd.chore.points} ⭐',
+    ChoreState.upcoming => 'Due ${formatTime(cd.due)}$worth',
+    ChoreState.due => 'Due now (${formatTime(cd.due)})$worth',
     ChoreState.overdue => 'Overdue since ${formatTime(cd.due)}',
   };
 }
 
 class _ChoreTile extends StatelessWidget {
-  const _ChoreTile({required this.cd, required this.title, required this.names, required this.showWho, this.showDay = false, required this.onTap});
+  const _ChoreTile({
+    required this.cd,
+    required this.title,
+    required this.names,
+    required this.showWho,
+    this.showDay = false,
+    this.points = true,
+    required this.onTap,
+  });
   final ChoreDay cd;
   final String title;
   final Map<String, String> names;
-  final bool showWho, showDay;
+  final bool showWho, showDay, points;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final (icon, color) = switch (cd.state) {
-      ChoreState.done || ChoreState.late when cd.awaitingCheck => ('✋', Colors.orange),
+      ChoreState.done || ChoreState.late when points && cd.awaitingCheck => ('✋', Colors.orange),
       ChoreState.done => ('✅', Colors.green),
       ChoreState.late => ('☑️', Colors.orange),
       ChoreState.excused => ('🏖️', scheme.outline),
@@ -394,7 +409,7 @@ class _ChoreTile extends StatelessWidget {
         leading: Text(icon, style: const TextStyle(fontSize: 26)),
         title: EmojiText(title, style: cd.state.finished ? TextStyle(color: scheme.onSurfaceVariant) : null),
         subtitle: Text(
-          [if (showDay && !isToday) formatDate(cd.day), if (showWho && who.isNotEmpty) who, choreStatusLine(cd, names)].join(' · '),
+          [if (showDay && !isToday) formatDate(cd.day), if (showWho && who.isNotEmpty) who, choreStatusLine(cd, names, points: points)].join(' · '),
           style: TextStyle(color: color),
         ),
         trailing: const Icon(Icons.more_vert),
@@ -600,6 +615,7 @@ class _ChoreEditScreenState extends ConsumerState<ChoreEditScreen> {
             subtitle: Text(_span(grace)),
             trailing: CountStepper(value: grace, step: 15, onChanged: (v) => setState(() => grace = v.clamp(0, 12 * 60))),
           ),
+          if (ref.watch(chorePointsProvider))
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Points'),

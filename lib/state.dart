@@ -66,6 +66,10 @@ final pickupTimeProvider = _intPref('pickupTime', 19 * 60);
 final pickupSunsetOffsetProvider = _intPref('pickupSunsetOffset', 60);
 final pickupCityProvider = _stringPref('pickupCity');
 final leftoverOnProvider = _boolPref('leftoverOn', false);
+
+/// Points, stars and streaks for chores. Off: chores are just reminders that check
+/// themselves off.
+final chorePointsProvider = _boolPref('chorePoints', false);
 final leftoverAfterProvider = _intPref('leftoverAfter', 60);
 
 final pickupSettingsProvider = Provider<PickupSettings>(

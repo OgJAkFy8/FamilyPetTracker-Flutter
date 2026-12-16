@@ -45,11 +45,27 @@ void main() {
     expect(find.text('Leftover reminder'), findsOneWidget);
 
     final context = tester.element(find.byType(PickupReminderSettings));
-    showStationPutDown(context, r, petId: 'f');
+    showPutDown(context, r, stationId: 'p', petId: 'f');
     await tester.pumpAndSettle();
-    expect(find.text('Who was seen?'), findsOneWidget);
+    expect(find.text('Who ate?'), findsOneWidget);
     expect(find.text('➕ Top off dry'), findsOneWidget);
     expect(find.text('➕ Top off wet'), findsNothing);
     expect(tester.widget<FilterChip>(find.widgetWithText(FilterChip, 'Frankie')).selected, isTrue);
+    Navigator.pop(tester.element(find.text('Who ate?')));
+    await tester.pumpAndSettle();
+
+    // From the pet: its own bowl first, the station as a choice, and no "who ate".
+    showPutDown(context, r, petId: 'f');
+    await tester.pumpAndSettle();
+    expect(find.text('Put down for Frankie'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, "Frankie's bowl"), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Porch'), findsOneWidget);
+    expect(find.text('Who ate?'), findsNothing);
+    Navigator.pop(tester.element(find.text('Put down for Frankie')));
+    await tester.pumpAndSettle();
+
+    showPickUp(context, r);
+    await tester.pumpAndSettle();
+    expect(find.text('Picked up Porch'), findsOneWidget);
   });
 }

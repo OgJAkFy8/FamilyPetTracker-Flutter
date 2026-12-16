@@ -11,13 +11,13 @@ void main() {
 
   test('feeding a pet checks off its feed chore, on time or late', () {
     final c = Chore(kind: ChoreKind.feed.key, petId: 'frankie', assignees: ['sam'], dueMinutes: 7 * 60, graceMinutes: 60, createdAt: start);
-    var book = ChoreBook(chores: [c], meals: [Meal(petId: 'frankie', memberId: 'sam', timestamp: ms(2026, 12, 9, 7, 30))]);
+    var book = ChoreBook(chores: [c], stationFeedings: [StationFeeding(stationId: bowlIdFor('frankie'), feedingId: 'f', foodType: 'WET', memberId: 'sam', timestamp: ms(2026, 12, 9, 7, 30))]);
     var cd = book.on(c, day, ms(2026, 12, 9, 12));
     expect(cd.state, ChoreState.done);
     expect(cd.creditTo, 'sam');
     expect(cd.points, 2);
 
-    book = ChoreBook(chores: [c], meals: [Meal(petId: 'frankie', memberId: 'mia', timestamp: ms(2026, 12, 9, 10))]);
+    book = ChoreBook(chores: [c], stationFeedings: [StationFeeding(stationId: bowlIdFor('frankie'), feedingId: 'f', foodType: 'WET', memberId: 'mia', timestamp: ms(2026, 12, 9, 10))]);
     cd = book.on(c, day, ms(2026, 12, 9, 12));
     expect(cd.state, ChoreState.late);
     // Whoever did it gets the (half) points.
@@ -25,7 +25,7 @@ void main() {
     expect(cd.points, 1);
 
     // Another pet's meal doesn't count.
-    book = ChoreBook(chores: [c], meals: [Meal(petId: 'lilbit', timestamp: ms(2026, 12, 9, 7))]);
+    book = ChoreBook(chores: [c], stationFeedings: [StationFeeding(stationId: bowlIdFor('lilbit'), feedingId: 'f', foodType: 'WET', timestamp: ms(2026, 12, 9, 7))]);
     expect(book.on(c, day, ms(2026, 12, 9, 7, 30)).state, ChoreState.due);
     expect(book.on(c, day, ms(2026, 12, 9, 9)).state, ChoreState.overdue);
     expect(book.on(c, day, ms(2026, 12, 9, 6)).state, ChoreState.upcoming);
@@ -34,7 +34,7 @@ void main() {
   test('breakfast and dinner split the day, so one meal checks off one of them', () {
     final am = Chore(kind: ChoreKind.feed.key, petId: 'frankie', dueMinutes: 7 * 60, createdAt: start);
     final pm = Chore(kind: ChoreKind.feed.key, petId: 'frankie', dueMinutes: 18 * 60, createdAt: start);
-    final book = ChoreBook(chores: [am, pm], meals: [Meal(petId: 'frankie', timestamp: ms(2026, 12, 9, 17, 50))]);
+    final book = ChoreBook(chores: [am, pm], stationFeedings: [StationFeeding(stationId: bowlIdFor('frankie'), feedingId: 'f', foodType: 'WET', timestamp: ms(2026, 12, 9, 17, 50))]);
     final now = ms(2026, 12, 9, 20);
     expect(book.on(am, day, now).state, ChoreState.overdue);
     expect(book.on(pm, day, now).state, ChoreState.done);

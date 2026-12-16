@@ -109,7 +109,7 @@ class ChoreBook {
   ChoreBook({
     required this.chores,
     List<ChoreMark> marks = const [],
-    List<Meal> meals = const [],
+    List<StationVisit> visits = const [],
     List<HealthEvent> health = const [],
     List<Walk> walks = const [],
     List<MedDose> meds = const [],
@@ -128,18 +128,20 @@ class ChoreBook {
       bool station(String stationId) => c.stationId == null || c.stationId == stationId;
       final hits = <_Hit>[];
       switch (ChoreKind.from(c.kind)) {
+        // Every feeding is a bowl record: a pet's own bowl, or a station it was ticked as eating at.
         case ChoreKind.feed:
-          if (c.stationId == null) hits.addAll(meals.where((m) => pet(m.petId)).map((m) => (m.timestamp, m.memberId)));
-          if (c.petId == null) {
-            hits.addAll(stationFeedings.where((f) => !f.isCleared && station(f.stationId)).map((f) => (f.timestamp, f.memberId)));
-          }
+          final ateAt = {for (final v in visits.where((v) => v.petId == c.petId && v.feedingId != null)) '${v.stationId}|${v.feedingId}'};
+          hits.addAll(
+            stationFeedings
+                .where((f) => !f.isCleared && (c.stationId != null ? station(f.stationId) : (c.petId == null || f.stationId == bowlIdFor(c.petId!) || ateAt.contains('${f.stationId}|${f.feedingId}'))))
+                .map((f) => (f.timestamp, f.memberId)),
+          );
         case ChoreKind.pickUp:
-          if (c.stationId == null) {
-            hits.addAll(meals.where((m) => pet(m.petId) && m.pickedUpAt != null).map((m) => (m.pickedUpAt!, m.memberId)));
-          }
-          if (c.petId == null) {
-            hits.addAll(stationFeedings.where((f) => f.isCleared && station(f.stationId)).map((f) => (f.timestamp, f.memberId)));
-          }
+          hits.addAll(
+            stationFeedings
+                .where((f) => f.isCleared && (c.stationId != null ? station(f.stationId) : (c.petId == null || f.stationId == bowlIdFor(c.petId!))))
+                .map((f) => (f.timestamp, f.memberId)),
+          );
         case ChoreKind.water:
           hits.addAll(health.where((h) => h.type == HealthType.water.key && pet(h.petId)).map((h) => (h.timestamp, h.memberId)));
         case ChoreKind.litter:

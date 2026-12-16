@@ -119,7 +119,7 @@ class _MainTabsState extends ConsumerState<MainTabs> {
         hasStations: stations.isNotEmpty,
         foodDownOutside: stations.any((s) => store.lastFill(s.id, now).isNotEmpty),
         pets: ref.read(petsProvider).value ?? const [],
-        meals: ref.read(mealsProvider).value ?? const [],
+        fills: ref.read(stationFeedingsProvider).value ?? const [],
       ),
       choreAlerts(
         ref.read(choreBookProvider),
@@ -141,9 +141,19 @@ class _MainTabsState extends ConsumerState<MainTabs> {
     });
     ref.listen(petsProvider, (_, _) => _reschedule());
     ref.listen(currentMemberIdProvider, (_, _) => _reschedule());
-    ref.listen(mealsProvider, (_, _) => _reschedule());
+    // Feedings logged the old way (by the original app) are turned into bowl records.
+    void convert() {
+      if (ref.read(mealsProvider).hasValue && ref.read(stationFeedingsProvider).hasValue && ref.read(stationVisitsProvider).hasValue) {
+        ref.read(storeProvider).convertOldMeals();
+      }
+    }
+    ref.listen(mealsProvider, (_, _) => convert());
+    ref.listen(stationVisitsProvider, (_, _) => convert());
     ref.listen(stationsProvider, (_, _) => _reschedule());
-    ref.listen(stationFeedingsProvider, (_, _) => _reschedule());
+    ref.listen(stationFeedingsProvider, (_, _) {
+      _reschedule();
+      convert();
+    });
     ref.listen(pickupSettingsProvider, (_, _) => _reschedule());
     ref.listen(choreBookProvider, (_, _) => _reschedule());
     ref.listen(membersProvider, (_, _) => _reschedule());

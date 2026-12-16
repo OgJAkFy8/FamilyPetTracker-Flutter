@@ -82,19 +82,22 @@ void main() {
 
   test('favorite foods count shared station fills toward likes but not amount', () {
     final foods = [Food(id: 'f1', name: 'Tuna'), Food(id: 'f2', name: 'Chicken')];
-    final meals = [
-      Meal(petId: 'p', foodId: 'f1', quartersEaten: 4, liked: true),
-      Meal(petId: 'p', foodId: 'f1', quartersEaten: 4, liked: true),
-      Meal(petId: 'p', foodId: 'f2', quartersEaten: 0),
+    final own = [
+      StationFeeding(stationId: bowlIdFor('p'), feedingId: 'a', foodId: 'f1', foodType: 'WET', quartersEaten: 4),
+      StationFeeding(stationId: bowlIdFor('p'), feedingId: 'b', foodId: 'f1', foodType: 'WET', quartersEaten: 4),
+      StationFeeding(stationId: bowlIdFor('p'), feedingId: 'c', foodId: 'f2', foodType: 'WET', quartersEaten: 0),
     ];
     final fill = StationFeeding(stationId: 's', feedingId: 'fill', foodId: 'f2', quartersEaten: 4);
     final visits = [
+      StationVisit(stationId: bowlIdFor('p'), feedingId: 'a', petId: 'p', liked: true),
+      StationVisit(stationId: bowlIdFor('p'), feedingId: 'b', petId: 'p', liked: true),
+      StationVisit(stationId: bowlIdFor('p'), feedingId: 'c', petId: 'p'),
       StationVisit(stationId: 's', feedingId: 'fill', petId: 'p', liked: true),
       StationVisit(stationId: 's', feedingId: 'fill', petId: 'q'),
     ];
-    final sm = stationMealsFor('p', visits, [fill], [Station(id: 's', name: 'Porch')]);
-    expect(sm.single.petsSharing, 2);
-    final scores = foodScores('p', meals, sm, foods);
+    final sm = stationMealsFor('p', visits, [...own, fill], [Station(id: 's', name: 'Porch')]);
+    expect(sm.where((m) => m.visit.stationId == 's').single.petsSharing, 2);
+    final scores = foodScores('p', sm, foods);
     expect(scores.first.name, 'Tuna');
     final chicken = scores.firstWhere((s) => s.foodId == 'f2');
     expect(chicken.timesServed, 2);

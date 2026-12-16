@@ -43,11 +43,6 @@ class PickupSettings {
   }
 }
 
-const _hour = 3600 * 1000;
-
-/// How long an indoor dry bowl may stay down: until the next day with medicine in it,
-/// otherwise three days.
-int dryBowlLimit(List<Meal> bowl) => bowl.any((m) => m.hasMeds) ? 24 * _hour : 72 * _hour;
 
 List<CareAlert> careAlerts({
   required int now,
@@ -55,7 +50,7 @@ List<CareAlert> careAlerts({
   required bool hasStations,
   required bool foodDownOutside,
   required List<Pet> pets,
-  required List<Meal> meals,
+  required List<StationFeeding> fills,
   int days = 7,
 }) {
   final alerts = <CareAlert>[];
@@ -71,10 +66,10 @@ List<CareAlert> careAlerts({
       }
     }
   }
-  for (final pet in pets.where((p) => !p.outdoor)) {
-    final bowl = bowlsDown(meals.where((m) => m.petId == pet.id), now)[FoodType.dry];
+  for (final pet in pets) {
+    final bowl = stationBowls(fills, bowlIdFor(pet.id), now)[FoodType.dry];
     if (bowl == null) continue;
-    final meds = bowl.any((m) => m.hasMeds);
+    final meds = bowl.any((f) => f.hasMeds);
     final at = bowl.first.timestamp + dryBowlLimit(bowl);
     if (at <= now) continue;
     alerts.add(

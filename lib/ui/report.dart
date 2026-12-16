@@ -17,7 +17,6 @@ Future<void> showDayReport(BuildContext context, WidgetRef ref, {String? petId})
   final data = ReportData(
     pets: l(petsProvider),
     foods: l(foodsProvider),
-    meals: l(mealsProvider),
     health: l(healthProvider),
     meds: l(medsProvider),
     presence: l(presenceProvider),

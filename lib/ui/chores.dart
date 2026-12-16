@@ -171,14 +171,14 @@ Future<void> doChore(BuildContext context, WidgetRef ref, ChoreDay cd) async {
   final stations = ref.read(stationsProvider).value ?? const <Station>[];
   final station = stations.where((s) => s.id == c.stationId).firstOrNull;
   switch (ChoreKind.from(c.kind)) {
-    case ChoreKind.feed when pet != null:
-      return showFeedSheet(context, ref, pet);
     case ChoreKind.feed when station != null:
-      return showStationPutDown(context, ref, stationId: station.id);
-    case ChoreKind.pickUp when pet != null:
-      return showPickUpSheet(context, ref, pet);
+      return showPutDown(context, ref, stationId: station.id);
+    case ChoreKind.feed when pet != null:
+      return showPutDown(context, ref, petId: pet.id);
     case ChoreKind.pickUp when station != null:
-      return showStationPickUp(context, ref, [station]);
+      return showPickUp(context, ref, stationIds: [station.id]);
+    case ChoreKind.pickUp when pet != null:
+      return showPickUp(context, ref, petId: pet.id);
     case ChoreKind.walk when pet != null:
       await Navigator.push(context, MaterialPageRoute(builder: (_) => WalkScreen(petId: pet.id)));
       return;

@@ -47,7 +47,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final names = {for (final m in members) m.id: m.name};
     final petNames = {for (final p in pets) p.id: p.name};
     final current = members.where((m) => m.id == ref.watch(currentMemberIdProvider)).firstOrNull;
-    final meals = ref.list(mealsProvider);
     final health = ref.list(healthProvider);
     final presence = ref.list(presenceProvider);
     final visits = ref.list(stationVisitsProvider);
@@ -56,6 +55,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final stations = ref.list(stationsProvider);
     final fills = ref.list(stationFeedingsProvider);
     final store = ref.read(storeProvider);
+    // A pet's shared bowl shows on the pet's tile.
+    final sharedStations = stations.where((s) => petOfBowl(s.id) == null).toList();
     final hours = ref.watch(fedWindowHoursProvider);
     final now = nowMs();
     final fedSince = now - hours * 3600 * 1000;
@@ -66,24 +67,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     // Today's activity, newest first.
     final activity = <(int, String, String?)>[];
-    final todaysMeals = <String, List<Meal>>{};
-    for (final m in meals.where((m) => m.timestamp >= startOfToday)) {
-      todaysMeals.putIfAbsent('${m.petId}|${m.feedingId ?? m.timestamp}', () => []).add(m);
+    final bowls = allBowls(pets, stations);
+    final bowlNames = {for (final b in bowls) b.id: b.name};
+    String where(String bowlId) =>
+        petOfBowl(bowlId) != null && !stations.any((s) => s.id == bowlId) ? (petNames[petOfBowl(bowlId)] ?? '?') : (bowlNames[bowlId] ?? 'A station');
+    final feedings = feedingsOf(fills, visits);
+    final eaterIds = <String>{};
+    for (final f in feedings.where((f) => f.time >= startOfToday)) {
+      eaterIds.addAll(f.eaters.map((v) => v.id));
+      final who = petOfBowl(f.stationId) != null && !stations.any((s) => s.id == f.stationId) ? '' : f.eaters.map((v) => visitLabel(v, petNames)).join(', ');
+      activity.add((f.time, '${where(f.stationId)}: ${f.label.toLowerCase()}${who.isEmpty ? '' : ' · $who'}', names[f.first.memberId]));
     }
-    final stationNames = {for (final s in stations) s.id: s.name};
-    // Where each feeding happened, for pets fed at a station.
-    final fedAt = <String, List<String>>{};
-    for (final v in visits) {
-      if (v.feedingId != null) fedAt.putIfAbsent('${v.petId}|${v.feedingId}', () => []).add(stationNames[v.stationId] ?? 'a station');
-    }
-    for (final g in todaysMeals.values) {
-      final where = fedAt['${g.first.petId}|${g.first.feedingId}'];
-      activity.add((
-        g.first.timestamp,
-        '${petNames[g.first.petId] ?? '?'}: ${fedLabel(g.map((m) => m.foodType), topOff: g.first.topOff).toLowerCase()}'
-            '${where == null ? '' : ' at ${where.join(' and ')}'}',
-        names[g.first.memberId],
-      ));
+    for (final m in fills.where((f) => f.isCleared && f.timestamp >= startOfToday)) {
+      activity.add((m.timestamp, '${where(m.stationId)}: 🧹 ${pickupLabel(fills, m).toLowerCase()}', names[m.memberId]));
     }
     for (final h in health.where((h) => h.timestamp >= startOfToday)) {
       final t = HealthType.from(h.type);
@@ -98,9 +94,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     for (final w in walks.where((w) => w.timestamp >= startOfToday)) {
       activity.add((w.timestamp, '${petNames[w.petId] ?? '?'}: 🦮 walk, ${walkSummary(w.minutes, w.meters)}', names[w.memberId]));
     }
-    final mealFeedings = {for (final m in meals) '${m.petId}|${m.feedingId}'};
-    for (final v in visits.where((v) => v.timestamp >= startOfToday && !mealFeedings.contains('${v.petId}|${v.feedingId}'))) {
-      activity.add((v.timestamp, '${stationNames[v.stationId] ?? 'A station'}: ${visitLabel(v, petNames)} ate', names[v.memberId]));
+    for (final v in visits.where((v) => v.timestamp >= startOfToday && !eaterIds.contains(v.id))) {
+      activity.add((v.timestamp, '${where(v.stationId)}: 👀 ${visitLabel(v, petNames)} seen', names[v.memberId]));
     }
     activity.sort((a, b) => b.$1.compareTo(a.$1));
 
@@ -132,32 +127,30 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   _petTile(
                     context,
                     pet,
-                    ate: lastAte(pet, meals, visits, stations),
-                    dryLine: dryBowlLine(pet, meals, now),
+                    ate: lastAte(pet, fills, visits, bowls),
+                    dryLine: dryBowlLine(pet, fills, now),
                     lastPresence: newest(presence.where((p) => p.petId == pet.id), (p) => p.timestamp),
                     lastWalk: newest(walks.where((w) => w.petId == pet.id), (w) => w.timestamp),
                     healthToday: health.where((h) => h.petId == pet.id && h.timestamp >= startOfToday).toList(),
-                    // Fed recently: a meal, or seen eating at a feeding station.
-                    recentlyFed:
-                        meals.any((m) => m.petId == pet.id && m.timestamp >= fedSince) || visits.any((v) => v.petId == pet.id && v.timestamp >= fedSince),
+                    // Fed recently: ate at its bowl or a station, or was seen at one.
+                    recentlyFed: visits.any((v) => v.petId == pet.id && v.timestamp >= fedSince),
                     names: names,
                     now: now,
                     onTap: () => open(PetDetailScreen(petId: pet.id)),
                   ),
-                if (stations.isNotEmpty) ...[
+                if (sharedStations.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   Row(
                     children: [
                       const Expanded(child: SectionLabel('Feeding stations')),
-                      if (stations.isNotEmpty)
-                        TextButton.icon(
-                          onPressed: () => showStationPickUp(context, ref, stations),
-                          icon: const Icon(Icons.cleaning_services_outlined, size: 18),
-                          label: const Text('Picked up all'),
-                        ),
+                      TextButton.icon(
+                        onPressed: () => showPickUp(context, ref),
+                        icon: const Icon(Icons.cleaning_services_outlined, size: 18),
+                        label: const Text('Picked up all'),
+                      ),
                     ],
                   ),
-                  for (final st in stations)
+                  for (final st in sharedStations)
                     Builder(
                       builder: (_) {
                         // Who has come by since the food went down.
@@ -169,17 +162,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             : (visits.where((v) => v.stationId == st.id && v.timestamp >= since).toList()..sort((a, b) => a.timestamp.compareTo(b.timestamp)))
                                   .where((v) => seenIds.add(v.petId ?? v.visitor))
                                   .toList();
-                        return Card(
-                          child: ListTile(
-                            title: Text('🥣 ${st.name}', style: const TextStyle(fontWeight: FontWeight.w600)),
-                            subtitle: Text(
-                              [
-                                stationStatus(st.id, fills, names, now),
-                                if (eaters.isNotEmpty) 'Seen: ${eaters.map((v) => visitLabel(v, petNames)).join(', ')}',
-                              ].join('\n'),
-                            ),
-                            onTap: () => open(StationScreen(stationId: st.id)),
-                          ),
+                        return _tile(
+                          context,
+                          avatar: CircleAvatar(radius: 24, child: const Text('🥣', style: TextStyle(fontSize: 24))),
+                          title: st.name,
+                          lines: [
+                            stationStatus(st.id, fills, names, now),
+                            if (eaters.isNotEmpty) 'Seen: ${eaters.map((v) => visitLabel(v, petNames)).join(', ')}',
+                          ],
+                          highlighted: fills.any((f) => f.stationId == st.id && !f.isCleared && f.timestamp >= fedSince),
+                          onTap: () => open(StationScreen(stationId: st.id)),
                         );
                       },
                     ),
@@ -218,37 +210,56 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     required int now,
     required VoidCallback onTap,
   }) {
-    final scheme = Theme.of(context).colorScheme;
     final counts = <HealthType, int>{};
     for (final h in healthToday) {
       final t = HealthType.from(h.type);
       counts[t] = (counts[t] ?? 0) + h.count;
     }
     final sorted = counts.entries.toList()..sort((a, b) => a.key.index.compareTo(b.key.index));
+    return _tile(
+      context,
+      avatar: PetAvatar(pet),
+      title: pet.name,
+      lines: [
+        lastAteLine(ate, names, (t) => clockTime(t, now)),
+        ?dryLine,
+        if (pet.outdoor) presenceLine(lastPresence, now),
+        if (pet.walks) lastWalk == null ? '🦮 No walks logged yet' : '🦮 Walked ${clockTime(lastWalk.timestamp + lastWalk.minutes * 60000, now)}',
+        if (sorted.isNotEmpty) 'Today: ${sorted.map((e) => '${e.key.emoji}×${e.value}').join('  ')}',
+      ],
+      highlighted: recentlyFed,
+      onTap: onTap,
+    );
+  }
+
+  /// Every tile on the front page looks the same, for a pet or a feeding station:
+  /// shaded when fed recently.
+  Widget _tile(
+    BuildContext context, {
+    required Widget avatar,
+    required String title,
+    required List<String> lines,
+    required bool highlighted,
+    required VoidCallback onTap,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
     return Card(
-      color: recentlyFed ? scheme.primaryContainer : scheme.surfaceContainerHighest,
+      color: highlighted ? scheme.primaryContainer : scheme.surfaceContainerHighest,
       child: InkWell(
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Row(
             children: [
-              PetAvatar(pet),
+              avatar,
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: 2,
                   children: [
-                    Text(pet.name, style: Theme.of(context).textTheme.titleLarge),
-                    Text(
-                      lastAteLine(ate, names, (t) => clockTime(t, now)),
-                    ),
-                    if (dryLine != null) Text(dryLine),
-                    if (pet.outdoor) Text(presenceLine(lastPresence, now)),
-                    if (pet.walks)
-                      Text(lastWalk == null ? '🦮 No walks logged yet' : '🦮 Walked ${clockTime(lastWalk.timestamp + lastWalk.minutes * 60000, now)}'),
-                    if (sorted.isNotEmpty) EmojiText('Today: ${sorted.map((e) => '${e.key.emoji}×${e.value}').join('  ')}'),
+                    Text(title, style: Theme.of(context).textTheme.titleLarge),
+                    for (final l in lines) EmojiText(l),
                   ],
                 ),
               ),

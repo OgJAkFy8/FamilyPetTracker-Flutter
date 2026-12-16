@@ -53,11 +53,13 @@ void main() {
     expect(dayReport(data, DateTime(2026, 12, 13), full: true), contains('Nothing logged.'));
   });
 
-  test('the summary is what the home tiles show, with clock times', () {
+  test('the summary is only what happened that day, pets and stations', () {
     final r = dayReport(data, DateTime(2026, 12, 12));
-    expect(r, contains('FRANKIE\n🍽️ Fed 7:00 AM by Erik · ate ¾\n🏠 Here since 6:57 AM'));
-    expect(r, contains('FELIX\n🍽️ No meals logged yet\nToday: 🤢×1'));
-    expect(r, isNot(contains('STATIONS')));
-    expect(dayReport(data, DateTime(2026, 12, 12), petId: 'x').split('\n').skip(1).join('\n'), '\n🍽️ No meals logged yet\nToday: 🤢×1');
+    expect(r, contains('FRANKIE\n🍽️ Fed 7:00 AM by Erik · ate ¾\n🏠 Arrived 6:57 AM'));
+    expect(r, contains('FELIX\nToday: 🤢×1'));
+    expect(r, contains('PORCH\n🍽️ Fed wet 7:00 AM\n🧹 Picked up 10:00 PM\n👀 Seen: Frankie, 🦝 Raccoon'));
+    // Frankie ate on the 11th too, but nothing on the 13th: nobody shows.
+    expect(dayReport(data, DateTime(2026, 12, 13)), endsWith('Nothing logged.'));
+    expect(dayReport(data, DateTime(2026, 12, 12), petId: 'x').split('\n').skip(1).join('\n'), '\nToday: 🤢×1');
   });
 }

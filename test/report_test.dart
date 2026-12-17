@@ -68,4 +68,38 @@ void main() {
     expect(dayReport(data, DateTime(2026, 12, 13)), endsWith('Nothing logged.'));
     expect(dayReport(data, DateTime(2026, 12, 12), petId: 'x').split('\n').skip(1).join('\n'), '\n🤢 Vomit ×1\n📝 after breakfast');
   });
+
+  test('leftovers show when fresh food replaces the old, or on a pick-up', () {
+    final lilBit = Pet(id: 'l', name: "Lil' Bit");
+    final bowl = bowlIdFor('l');
+    final d = ReportData(
+      pets: [lilBit],
+      foods: const [],
+      health: [HealthEvent(petId: 'l', type: 'PEE', count: 2, timestamp: ms(12, 9)), HealthEvent(petId: 'l', type: 'VOMIT', notes: 'on the couch', timestamp: ms(12, 10))],
+      meds: const [],
+      presence: const [],
+      walks: const [],
+      stations: const [],
+      fills: [
+        // Morning wet, ¼ left when the evening wet replaced it; evening wet picked up, amount not noted.
+        StationFeeding(stationId: bowl, feedingId: 'a', foodType: 'WET', quartersEaten: 3, timestamp: ms(12, 6, 30)),
+        StationFeeding(stationId: bowl, feedingId: 'b', foodType: 'WET', timestamp: ms(12, 18, 30)),
+        StationFeeding(stationId: bowl, feedingId: 'c', foodType: StationFeeding.cleared, clears: 'WET', timestamp: ms(12, 21)),
+      ],
+      members: const [],
+      visits: [
+        StationVisit(stationId: bowl, feedingId: 'a', petId: 'l', timestamp: ms(12, 6, 30)),
+        StationVisit(stationId: bowl, feedingId: 'b', petId: 'l', timestamp: ms(12, 18, 30)),
+      ],
+    );
+    final r = dayReport(d, DateTime(2026, 12, 12));
+    expect(
+      r,
+      contains(
+        "LIL' BIT\n🍽️ Fed wet 6:30 AM, fed wet 6:30 PM\n🧹 Picked up wet 6:30 PM: ¼ not eaten\n🧹 Picked up wet 9:00 PM: amount unknown\n"
+        '🟡 Pee ×2, 🤢 Vomit ×1\n📝 on the couch',
+      ),
+    );
+    expect(dayReport(d, DateTime(2026, 12, 12), full: true), contains('🧹 Picked up wet: ¼ not eaten'));
+  });
 }

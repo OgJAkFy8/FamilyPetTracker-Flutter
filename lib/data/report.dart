@@ -76,11 +76,12 @@ String dayReport(ReportData d, DateTime day, {String? petId, bool full = false})
               ? '${f.label} ${when(f.time)}'
               : '${f.topOff ? f.label : f.label.replaceFirst('Fed', 'Put down')} at ${stationNames[f.stationId] ?? 'a station'} ${when(f.time)}',
       ].indexed.map((e) => e.$1 == 0 ? e.$2 : e.$2.replaceRange(0, 1, e.$2[0].toLowerCase())).join(', ');
-      final pickups = [
-        for (final m
-            in d.fills.where((f) => f.isCleared && f.stationId == own && inDay(f.timestamp)).toList()..sort((a, b) => a.timestamp.compareTo(b.timestamp)))
-          if (pickupLabel(d.fills, m) case final l) l.contains(':') ? l.replaceFirst(':', ' ${when(m.timestamp)}:') : '$l ${when(m.timestamp)}',
-      ];
+      // Picked up on its own, or when fresh food replaced it.
+      final taken = [
+        for (final m in d.fills.where((f) => f.isCleared && f.stationId == own && inDay(f.timestamp))) (m.timestamp, pickupLabel(d.fills, m)),
+        ...replacedLines(d.fills, own).where((e) => inDay(e.$1)),
+      ]..sort((a, b) => a.$1.compareTo(b.$1));
+      final pickups = [for (final (t, l) in taken) l.contains(':') ? l.replaceFirst(':', ' ${when(t)}:') : '$l ${when(t)}'];
       final events = d.health.where((h) => h.petId == pet.id && inDay(h.timestamp)).toList()..sort((a, b) => a.timestamp.compareTo(b.timestamp));
       final counts = <HealthType, int>{};
       for (final h in events) {
@@ -95,7 +96,9 @@ String dayReport(ReportData d, DateTime day, {String? petId, bool full = false})
         for (final p in pickups) '🧹 $p',
         if (presence != null) presence.arrived ? '🏠 Arrived ${when(presence.timestamp)}' : '🌳 Left ${when(presence.timestamp)}',
         if (walk != null) '🦮 Walked ${when(walk.timestamp + walk.minutes * 60000)}',
-        if (sorted.isNotEmpty) sorted.map((e) => '${e.key.emoji} ${e.key.label} ×${e.value}').join(', '),
+        // Litter box first, then sickness: "Poop ×1, Pee ×2, Vomit ×1".
+        if (sorted.isNotEmpty)
+          ([...sorted]..sort((a, b) => _reportOrder(a.key).compareTo(_reportOrder(b.key)))).map((e) => '${e.key.emoji} ${e.key.label} ×${e.value}').join(', '),
         if (notes.isNotEmpty) '📝 ${notes.join(', ')}',
         for (final m in meds) '${m.label} ${when(m.timestamp)}',
       ];
@@ -149,6 +152,9 @@ String dayReport(ReportData d, DateTime day, {String? petId, bool full = false})
     }
     for (final m in d.fills.where((f) => f.isCleared && f.stationId == bowlIdFor(pet.id) && inDay(f.timestamp))) {
       lines.add((m.timestamp, '🧹 ${pickupLabel(d.fills, m)}'));
+    }
+    for (final (t, l) in replacedLines(d.fills, bowlIdFor(pet.id)).where((e) => inDay(e.$1))) {
+      lines.add((t, '🧹 $l'));
     }
     final counts = <HealthType, int>{};
     for (final h in d.health.where((h) => h.petId == pet.id && inDay(h.timestamp))) {
@@ -224,3 +230,10 @@ String dayReport(ReportData d, DateTime day, {String? petId, bool full = false})
 
 /// Times come with a narrow no-break space before AM/PM; some phones show it as a box.
 String _plain(String s) => s.replaceAll('\u202F', ' ');
+
+int _reportOrder(HealthType t) => switch (t) {
+  HealthType.poop => 0,
+  HealthType.diarrhea => 1,
+  HealthType.pee => 2,
+  _ => 3 + t.index,
+};

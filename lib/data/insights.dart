@@ -299,3 +299,15 @@ String pickupLabel(Iterable<StationFeeding> fills, StationFeeding marker) {
   if (amounts.isEmpty && petOfBowl(marker.stationId) == null) return 'Picked up $what';
   return 'Picked up $what: ${amounts.isEmpty ? 'amount unknown' : amounts.join(', ')}';
 }
+
+/// Food taken away because fresh food of the same type replaced it, when how much was
+/// left was noted: (time, "Picked up wet: ¼ not eaten"). Pick-ups logged on their own
+/// are separate entries; see [pickupLabel].
+List<(int, String)> replacedLines(Iterable<StationFeeding> fills, String bowlId) {
+  final mine = fills.where((f) => f.stationId == bowlId).toList();
+  return [
+    for (final n in mine.where((f) => !f.isCleared && !f.topOff))
+      if (stationBowls(mine, bowlId, n.timestamp - 1)[FoodType.from(n.foodType)]?.first case final old? when old.quartersEaten >= 0)
+        (n.timestamp, 'Picked up ${FoodType.from(n.foodType).label.toLowerCase()}: ${leftLabel(old.quartersEaten)}'),
+  ]..sort((a, b) => a.$1.compareTo(b.$1));
+}

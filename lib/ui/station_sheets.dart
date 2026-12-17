@@ -108,26 +108,32 @@ Future<void> showPutDown(BuildContext context, WidgetRef ref, {String? stationId
               ),
               if (!private) ...[Text('Who ate?', style: Theme.of(c).textTheme.titleSmall), _petChips(_petsFor(pets, st, petId), seen, setLocal)],
               // A fresh bowl replaces the one that's down: say how much was left of it.
-              for (final MapEntry(key: type, value: b) in down.entries)
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 4,
-                  children: [
-                    Text(
-                      'Last ${type.label.toLowerCase()} (${foods[b.first.foodId]?.name ?? 'put down'} ${clockTime(b.first.timestamp)}): how much is left?',
-                      style: Theme.of(c).textTheme.bodySmall,
-                    ),
-                    LeftChips(eaten: left[type] ?? notChecked, onChanged: (q) => setLocal(() => left[type] = q)),
-                  ],
+              // Shared stations just record that food went down.
+              if (private)
+                for (final MapEntry(key: type, value: b) in down.entries)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 4,
+                    children: [
+                      Text(
+                        'Last ${type.label.toLowerCase()} (${foods[b.first.foodId]?.name ?? 'put down'} ${clockTime(b.first.timestamp)}): how much is left?',
+                        style: Theme.of(c).textTheme.bodySmall,
+                      ),
+                      LeftChips(eaten: left[type] ?? notChecked, onChanged: (q) => setLocal(() => left[type] = q)),
+                    ],
+                  ),
+              if (private)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  value: meds,
+                  onChanged: (v) => setLocal(() => meds = v ?? false),
+                  title: const Text('💊 Meds mixed into the dry'),
                 ),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                value: meds,
-                onChanged: (v) => setLocal(() => meds = v ?? false),
-                title: const Text('💊 Meds mixed into the dry'),
+              FilledButton(
+                onPressed: () => Navigator.pop(c, ([FoodType.wet, FoodType.dry], false, '')),
+                child: Text(private ? '🥫 + 🥣  Fresh wet + dry' : '🥫 + 🥣  Put down wet & dry'),
               ),
-              FilledButton(onPressed: () => Navigator.pop(c, ([FoodType.wet, FoodType.dry], false, '')), child: const Text('🥫 + 🥣  Fresh wet + dry')),
               Row(
                 spacing: 8,
                 children: [
@@ -327,41 +333,66 @@ Future<void> showPickUp(BuildContext context, WidgetRef ref, {String? petId, Lis
               Text(down.length == 1 ? 'Picked up ${down.first.$1.name}' : 'Picked up', style: Theme.of(c).textTheme.titleLarge),
               Labeled('When', DateTimeField(value: when, onChanged: (v) => setLocal(() => when = v))),
               if (down.isEmpty) const Text('No food was down at that time.'),
-              for (final (st, b) in down) ...[
-                if (down.length > 1) Text(st.name, style: Theme.of(c).textTheme.titleMedium),
-                for (final MapEntry(key: type, value: bowl) in b.entries)
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 4,
-                    children: [
-                      CheckboxListTile(
-                        contentPadding: EdgeInsets.zero,
-                        dense: true,
-                        controlAffinity: ListTileControlAffinity.leading,
-                        value: isTicked(st.id, type),
-                        onChanged: (on) => setLocal(() {
-                          final k = '${st.id}|${type.key}';
-                          if (on ?? false) {
-                            ticked.add(k);
-                            unticked.remove(k);
-                          } else {
-                            unticked.add(k);
-                            ticked.remove(k);
-                          }
-                        }),
-                        title: Text(
-                          '${type == FoodType.wet ? '🥫' : '🥣'} ${type.label} · ${foods[bowl.first.foodId]?.description ?? 'Food'}',
-                          style: const TextStyle(fontWeight: FontWeight.w600),
+              for (final (st, b) in down)
+                if (!isPrivateBowl(st.id, stations))
+                  // Shared stations: just that it was picked up. Amounts can be added later.
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    value: b.keys.any((t) => isTicked(st.id, t)),
+                    onChanged: (on) => setLocal(() {
+                      for (final t in b.keys) {
+                        final k = '${st.id}|${t.key}';
+                        if (on ?? false) {
+                          ticked.add(k);
+                          unticked.remove(k);
+                        } else {
+                          unticked.add(k);
+                          ticked.remove(k);
+                        }
+                      }
+                    }),
+                    title: Text(st.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                    subtitle: Text(
+                      '${fedLabel(b.keys.map((t) => t.key)).replaceFirst('Fed ', '').capitalizedFirst} since ${formatTime(b.values.map((x) => x.first.timestamp).reduce((x, y) => x < y ? x : y))}',
+                    ),
+                  )
+                else ...[
+                  if (down.length > 1) Text(st.name, style: Theme.of(c).textTheme.titleMedium),
+                  for (final MapEntry(key: type, value: bowl) in b.entries)
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 4,
+                      children: [
+                        CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          controlAffinity: ListTileControlAffinity.leading,
+                          value: isTicked(st.id, type),
+                          onChanged: (on) => setLocal(() {
+                            final k = '${st.id}|${type.key}';
+                            if (on ?? false) {
+                              ticked.add(k);
+                              unticked.remove(k);
+                            } else {
+                              unticked.add(k);
+                              ticked.remove(k);
+                            }
+                          }),
+                          title: Text(
+                            '${type == FoodType.wet ? '🥫' : '🥣'} ${type.label} · ${foods[bowl.first.foodId]?.description ?? 'Food'}',
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          subtitle: Text(
+                            'Put down ${formatTime(bowl.first.timestamp)}${bowl.length > 1 ? ', topped off ${plural(bowl.length - 1, 'time')}' : ''}',
+                          ),
                         ),
-                        subtitle: Text(
-                          'Put down ${formatTime(bowl.first.timestamp)}${bowl.length > 1 ? ', topped off ${plural(bowl.length - 1, 'time')}' : ''}',
-                        ),
-                      ),
-                      if (isTicked(st.id, type))
-                        LeftChips(eaten: eaten[st.id]?[type] ?? notChecked, onChanged: (q) => setLocal(() => eaten.putIfAbsent(st.id, () => {})[type] = q)),
-                    ],
-                  ),
-              ],
+                        if (isTicked(st.id, type))
+                          LeftChips(eaten: eaten[st.id]?[type] ?? notChecked, onChanged: (q) => setLocal(() => eaten.putIfAbsent(st.id, () => {})[type] = q)),
+                      ],
+                    ),
+                ],
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 spacing: 8,
@@ -386,4 +417,8 @@ Future<void> showPickUp(BuildContext context, WidgetRef ref, {String? petId, Lis
   }
   if (markers.isEmpty) return;
   showLogged(context, ref, '🧹 Picked up', Col.stationFeedings, markers);
+}
+
+extension on String {
+  String get capitalizedFirst => isEmpty ? this : this[0].toUpperCase() + substring(1);
 }

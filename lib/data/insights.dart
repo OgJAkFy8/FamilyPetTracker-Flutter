@@ -281,8 +281,8 @@ bool alreadyHere(Iterable<PresenceEvent> events, int feedTime) {
   return (fills, visits);
 }
 
-/// What a pick-up took away: "Picked up dry: ate ¼", "Picked up wet and dry",
-/// "Picked up wet: amount unknown".
+/// What a pick-up took away: "Picked up dry: ¾ not eaten", "Picked up wet and dry",
+/// "Picked up wet: amount unknown" (at a station, just "Picked up wet").
 String pickupLabel(Iterable<StationFeeding> fills, StationFeeding marker) {
   final before = stationBowls(fills, marker.stationId, marker.timestamp - 1);
   final types = [
@@ -293,7 +293,9 @@ String pickupLabel(Iterable<StationFeeding> fills, StationFeeding marker) {
   final what = fedLabel(types.map((t) => t.key)).replaceFirst('Fed ', '');
   final amounts = [
     for (final t in types)
-      if (before[t]!.first.quartersEaten >= 0) '${types.length > 1 ? '${t.label.toLowerCase()} ' : ''}${eatenLabel(before[t]!.first.quartersEaten)}',
+      if (before[t]!.first.quartersEaten >= 0) '${types.length > 1 ? '${t.label.toLowerCase()} ' : ''}${leftLabel(before[t]!.first.quartersEaten)}',
   ];
+  // Stations don't track amounts, so say nothing rather than "unknown".
+  if (amounts.isEmpty && petOfBowl(marker.stationId) == null) return 'Picked up $what';
   return 'Picked up $what: ${amounts.isEmpty ? 'amount unknown' : amounts.join(', ')}';
 }

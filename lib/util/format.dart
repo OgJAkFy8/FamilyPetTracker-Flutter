@@ -18,6 +18,14 @@ String eatenLabel(int q) => switch (q) {
   _ => 'ate ${quartersLabel(q)}',
 };
 
+/// How much was left in a bowl, from how much was eaten: "¼ not eaten".
+String leftLabel(int q) => switch (q) {
+  -1 => 'amount unknown',
+  0 => 'none eaten',
+  4 => 'all eaten',
+  _ => '${quartersLabel(4 - q)} not eaten',
+};
+
 DateTime _d(int ms) => DateTime.fromMillisecondsSinceEpoch(ms);
 
 String formatTime(int ms) => DateFormat.jm().format(_d(ms));

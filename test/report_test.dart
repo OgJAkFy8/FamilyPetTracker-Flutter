@@ -20,6 +20,7 @@ void main() {
       // Frankie's own bowl: fed at 7, picked up at 9; and a meal the day before.
       StationFeeding(stationId: bowlIdFor('f'), feedingId: 'a', foodId: 'tuna', foodType: 'WET', quartersEaten: 3, memberId: 'e', timestamp: ms(12, 7)),
       StationFeeding(stationId: bowlIdFor('f'), feedingId: 'u', foodType: StationFeeding.cleared, clears: 'WET', timestamp: ms(12, 9)),
+      StationFeeding(stationId: bowlIdFor('f'), feedingId: 't', foodType: 'DRY', topOff: true, timestamp: ms(12, 14, 10)),
       StationFeeding(stationId: bowlIdFor('f'), feedingId: 'old', foodType: 'WET', timestamp: ms(11, 7)),
       StationFeeding(stationId: 'p', feedingId: 'b', foodId: 'tuna', foodType: 'WET', timestamp: ms(12, 7)),
       StationFeeding(stationId: 'p', feedingId: 'c', foodType: StationFeeding.cleared, timestamp: ms(12, 22)),
@@ -28,6 +29,7 @@ void main() {
     visits: [
       StationVisit(stationId: bowlIdFor('f'), feedingId: 'a', petId: 'f', memberId: 'e', timestamp: ms(12, 7)),
       StationVisit(stationId: bowlIdFor('f'), feedingId: 'old', petId: 'f', timestamp: ms(11, 7)),
+      StationVisit(stationId: bowlIdFor('f'), feedingId: 't', petId: 'f', timestamp: ms(12, 14, 10)),
       StationVisit(stationId: 'p', petId: 'f', timestamp: ms(12, 6, 50)),
       StationVisit(stationId: 'p', feedingId: 'b', visitor: 'RACCOON', timestamp: ms(12, 23)),
     ],
@@ -38,7 +40,7 @@ void main() {
     expect(r.split('\n').first, '🐾 Frankie · Sat, Dec 12');
     expect(r, contains('Fed wet (Tuna, Chicken), ate ¾'));
     expect(r, contains('👀 Seen at Porch'));
-    expect(r, contains('Picked up wet: ate ¾'));
+    expect(r, contains('Picked up wet: ¼ not eaten'));
     expect(r.indexOf('Arrived'), lessThan(r.indexOf('Fed wet')));
     expect(r, isNot(contains('Vomit')));
     expect(r, isNot(contains('Ate at Porch')), reason: 'already on the feeding');
@@ -59,11 +61,11 @@ void main() {
 
   test('the summary is only what happened that day, pets and stations', () {
     final r = dayReport(data, DateTime(2026, 12, 12));
-    expect(r, contains('FRANKIE\n🍽️ Fed 7:00 AM by Erik · ate ¾\n🏠 Arrived 6:57 AM'));
-    expect(r, contains('FELIX\nToday: 🤢×1'));
+    expect(r, contains('FRANKIE\n🍽️ Fed wet 7:00 AM, topped off dry 2:10 PM\n🧹 Picked up wet 9:00 AM: ¼ not eaten\n🏠 Arrived 6:57 AM'));
+    expect(r, contains('FELIX\n🤢 Vomit ×1\n📝 after breakfast'));
     expect(r, contains('PORCH\n🍽️ Fed wet 7:00 AM\n🧹 Picked up 10:00 PM\n👀 Seen: Frankie, 🦝 Raccoon'));
     // Frankie ate on the 11th too, but nothing on the 13th: nobody shows.
     expect(dayReport(data, DateTime(2026, 12, 13)), endsWith('Nothing logged.'));
-    expect(dayReport(data, DateTime(2026, 12, 12), petId: 'x').split('\n').skip(1).join('\n'), '\nToday: 🤢×1');
+    expect(dayReport(data, DateTime(2026, 12, 12), petId: 'x').split('\n').skip(1).join('\n'), '\n🤢 Vomit ×1\n📝 after breakfast');
   });
 }

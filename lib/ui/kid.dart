@@ -17,6 +17,7 @@ import 'calendar.dart';
 import 'chores.dart';
 import 'pet_detail.dart';
 import 'quick.dart';
+import 'report.dart';
 import 'settings.dart';
 import 'stations.dart';
 import 'widgets.dart';
@@ -99,6 +100,7 @@ class _KidHomeState extends ConsumerState<KidHome> {
               : AppBar(
                   title: Text(me == null ? 'Hi there! 👋' : 'Hi ${me.name}! 👋', style: Theme.of(context).textTheme.headlineSmall),
                   actions: [
+                    IconButton(tooltip: "Share today's report", icon: const Icon(Icons.share), onPressed: () => showDayReport(context, ref)),
                     IconButton(
                       tooltip: 'Settings',
                       icon: const Icon(Icons.settings_outlined),

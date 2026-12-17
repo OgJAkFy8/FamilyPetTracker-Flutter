@@ -42,7 +42,7 @@ void main() {
     final bowls = stationBowls(fills, bowlIdFor('f'), ms(13));
     expect(bowls.containsKey(FoodType.wet), isFalse, reason: 'the wet was picked up at 9');
     expect(bowls[FoodType.dry]!.map((f) => f.id), ['m-d', 'm-t']);
-    expect(pickupLabel(fills, fills.firstWhere((f) => f.id == 'u-w')), 'Picked up wet: ate ¾');
+    expect(pickupLabel(fills, fills.firstWhere((f) => f.id == 'u-w')), 'Picked up wet: ¼ not eaten');
     // Running it again adds nothing.
     final again = convertMeals([wet, dry, top], {...fills.map((f) => f.id), ...visits.map((v) => v.id)}, const {});
     expect(again.$1, isEmpty);

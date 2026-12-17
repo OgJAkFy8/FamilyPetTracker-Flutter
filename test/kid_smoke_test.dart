@@ -64,6 +64,7 @@ void main() {
 
     await pump(const KidHome());
     expect(find.text('Hi Mia! 👋'), findsOneWidget);
+    expect(find.byTooltip("Share today's report"), findsOneWidget);
     expect(find.text('0 of 2 jobs done'), findsOneWidget);
     expect(find.text('I did it! 🙌'), findsNWidgets(2));
     // Sam's water job is done, and Mia can check it.

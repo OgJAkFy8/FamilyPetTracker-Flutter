@@ -37,7 +37,7 @@ class CalendarScreen extends ConsumerStatefulWidget {
   ConsumerState<CalendarScreen> createState() => _CalendarScreenState();
 }
 
-class _CalendarScreenState extends ConsumerState<CalendarScreen> {
+class _CalendarScreenState extends ConsumerState<CalendarScreen> with WidgetsBindingObserver {
   DateTime month = DateTime(DateTime.now().year, DateTime.now().month);
   DateTime selected = dateOnly(DateTime.now());
   bool? allowed;
@@ -45,10 +45,25 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   @override
   void initState() {
     super.initState();
-    Notifications.instance.permissionGranted().then((v) {
-      if (mounted) setState(() => allowed = v);
-    });
+    WidgetsBinding.instance.addObserver(this);
+    _checkAllowed();
   }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Coming back from the phone's settings: check again, so the warning goes away.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _checkAllowed();
+  }
+
+  void _checkAllowed() => Notifications.instance.permissionGranted().then((v) {
+    if (mounted) setState(() => allowed = v);
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -85,11 +100,13 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: 8,
                   children: [
-                    const Text("Reminders can't pop up yet. Allow notifications so you don't miss meds."),
+                    const Text(
+                      "Reminders can't pop up yet. Allow notifications so you don't miss meds. If the phone doesn't ask, its settings open: turn on notifications for Pet Tracker there.",
+                    ),
                     FilledButton(
                       onPressed: () async {
-                        final ok = await Notifications.instance.requestPermission();
-                        setState(() => allowed = ok);
+                        final ok = await Notifications.instance.requestPermissionOrOpenSettings();
+                        if (mounted) setState(() => allowed = ok);
                       },
                       child: const Text('Allow notifications'),
                     ),

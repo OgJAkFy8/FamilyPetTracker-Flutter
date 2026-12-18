@@ -187,7 +187,7 @@ Future<void> importFoodsCsv(BuildContext context, WidgetRef ref) async {
           const Text(
             'Columns: name, brand, flavor, size, barcode. Put those names in the first row, in any order; only name is needed. '
             "Foods already in the list (same barcode, or same name, brand, flavor and size) are updated, not doubled. "
-            'A downloaded list also has an id column: keep it, and your edits change the same foods (even a new name).',
+            'A downloaded list also has an id column. It\'s optional: rows with a barcode match by barcode. Keep it for foods without one, so a new name updates the same food.',
           ),
           Container(
             padding: const EdgeInsets.all(8),

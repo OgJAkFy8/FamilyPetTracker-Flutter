@@ -52,4 +52,11 @@ void main() {
     final f = r.updated.single;
     expect([f.id, f.name, f.flavor, f.barcode], ['a', 'Classic Pate', '', '050000428946']);
   });
+
+  test('the id column is optional: the barcode finds the food, even renamed', () {
+    final have = [Food(id: 'a', name: 'Pate', brand: 'Friskies', barcode: '050000428946')];
+    final r = foodsFromCsv('name,brand,barcode\nClassic Pate,Friskies,50000428946\n', have);
+    expect(r.added, isEmpty);
+    expect([r.updated.single.id, r.updated.single.name], ['a', 'Classic Pate']);
+  });
 }

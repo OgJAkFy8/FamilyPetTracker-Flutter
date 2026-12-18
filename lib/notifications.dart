@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:app_settings/app_settings.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
@@ -93,6 +94,15 @@ class Notifications {
       final p = await _plugin.resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>()?.checkPermissions();
       return p?.isEnabled ?? false;
     }
+    return false;
+  }
+
+  /// Asks for notifications. A phone only shows that question once or twice; after
+  /// that (or if they were turned off in the phone's settings) this opens the app's
+  /// notification settings instead, so the person can switch them on there.
+  Future<bool> requestPermissionOrOpenSettings() async {
+    if (await requestPermission() || await permissionGranted()) return true;
+    await AppSettings.openAppSettings(type: AppSettingsType.notification);
     return false;
   }
 

@@ -1,12 +1,16 @@
 // The household's foods: scan a barcode to add one (details filled in from online
-// product databases), and fix any name, brand, flavor or size.
+// product databases), import a list from a CSV file, and fix any name, brand, flavor
+// or size.
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/food_csv.dart';
 import '../data/food_lookup.dart';
 import '../data/models.dart';
 import '../state.dart';
+import '../util/format.dart';
 import 'widgets.dart';
 
 /// Scans a barcode, looks it up, and lets the person check the details before saving.
@@ -107,14 +111,17 @@ class FoodsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final foods = ref.list(foodsProvider)..sort((a, b) => '${a.brand} ${a.name}'.toLowerCase().compareTo('${b.brand} ${b.name}'.toLowerCase()));
     return Scaffold(
-      appBar: AppBar(title: const Text('Foods')),
+      appBar: AppBar(
+        title: const Text('Foods'),
+        actions: [IconButton(tooltip: 'Import from CSV', icon: const Icon(Icons.upload_file), onPressed: () => importFoodsCsv(context, ref))],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => scanAndConfirmFood(context, ref),
         icon: const Icon(Icons.qr_code_scanner),
         label: const Text('Scan a food'),
       ),
       body: foods.isEmpty
-          ? const Center(child: EmptyState('🥫', 'No foods yet', 'Scan a can or bag to add it, with its brand, flavor and size.'))
+          ? const Center(child: EmptyState('🥫', 'No foods yet', 'Scan a can or bag to add it, or import a list from a CSV file (top right).'))
           : ListView(padding: const EdgeInsets.only(bottom: 88), children: [
               for (final f in foods)
                 ListTile(
@@ -130,4 +137,96 @@ class FoodsScreen extends ConsumerWidget {
 
 extension on String {
   String ifEmptyThen(String other) => isEmpty ? other : this;
+}
+
+/// Seeds the food list from a CSV file (or pasted text): name, brand, flavor, size, barcode.
+Future<void> importFoodsCsv(BuildContext context, WidgetRef ref) async {
+  final how = await showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (c) => SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
+        children: [
+          Text('Import foods from a CSV', style: Theme.of(c).textTheme.titleLarge),
+          const Text(
+            'Columns: name, brand, flavor, size, barcode. Put those names in the first row, in any order; only name is needed. '
+            "Foods already in the list (same barcode, or same name, brand, flavor and size) are updated, not doubled.",
+          ),
+          Container(
+            padding: const EdgeInsets.all(8),
+            color: Theme.of(c).colorScheme.surfaceContainerHighest,
+            child: const Text(foodCsvExample, style: TextStyle(fontFamily: 'monospace', fontSize: 12)),
+          ),
+          Text('Tip: in Excel, format the barcode column as Text so leading zeros are kept.', style: Theme.of(c).textTheme.bodySmall),
+          FilledButton.icon(onPressed: () => Navigator.pop(c, 'file'), icon: const Icon(Icons.folder_open), label: const Text('Choose a CSV file')),
+          OutlinedButton.icon(onPressed: () => Navigator.pop(c, 'paste'), icon: const Icon(Icons.content_paste), label: const Text('Paste the text')),
+        ],
+      ),
+    ),
+  );
+  if (how == null || !context.mounted) return;
+  String? text;
+  if (how == 'file') {
+    try {
+      final file = await FilePicker.pickFile(dialogTitle: 'Choose a CSV file');
+      text = await file?.xFile.readAsString();
+    } catch (e) {
+      if (context.mounted) showMessage(context, "Couldn't read that file. Is it a CSV saved as text?");
+      return;
+    }
+  } else {
+    final controller = TextEditingController();
+    text = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Paste the CSV'),
+        content: TextField(
+          controller: controller,
+          maxLines: 10,
+          minLines: 5,
+          style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+          decoration: const InputDecoration(hintText: foodCsvExample, border: OutlineInputBorder()),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(c, controller.text), child: const Text('Next')),
+        ],
+      ),
+    );
+    controller.dispose();
+  }
+  if (text == null || !context.mounted) return;
+  final result = foodsFromCsv(text, ref.read(foodsProvider).value ?? const <Food>[]);
+  if (result.all.isEmpty) {
+    showMessage(context, 'No foods found. The first column (or one headed "name") needs the food name.');
+    return;
+  }
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('Import foods?'),
+      content: Text(
+        [
+          if (result.added.isNotEmpty) 'Add ${plural(result.added.length, 'new food')}',
+          if (result.updated.isNotEmpty) 'Update ${plural(result.updated.length, 'food')} already in the list',
+          if (result.skipped > 0) 'Skip ${plural(result.skipped, 'row')} with no name or listed twice',
+        ].join('\n'),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Import')),
+      ],
+    ),
+  );
+  if (ok != true || !context.mounted) return;
+  final store = ref.read(storeProvider);
+  for (final f in result.all) {
+    store.saveFood(f);
+  }
+  showMessage(context, 'Imported ${plural(result.all.length, 'food')}.');
 }

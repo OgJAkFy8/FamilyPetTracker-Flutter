@@ -536,6 +536,9 @@ class Store {
 
   void saveFood(Food f) => _put(Col.foods, f);
 
+  /// Removes a food from the list. Feedings that used it stay, without its name.
+  void deleteFood(Food f) => _del(Col.foods, f.id);
+
   // Health, meds, arrivals
   void logHealth(List<HealthEvent> events, List<MedDose> meds) {
     for (final e in events) {

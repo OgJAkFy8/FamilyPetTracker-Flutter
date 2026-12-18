@@ -2,9 +2,12 @@
 // product databases), import a list from a CSV file, and fix any name, brand, flavor
 // or size.
 
+import 'dart:convert';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../data/food_csv.dart';
 import '../data/food_lookup.dart';
@@ -49,10 +52,11 @@ Future<(Food, FoodType)?> editFood(BuildContext context, WidgetRef ref, Food foo
   final brand = TextEditingController(text: food.brand);
   final flavor = TextEditingController(text: food.flavor);
   final size = TextEditingController(text: food.size);
+  final barcode = TextEditingController(text: food.barcode ?? '');
   final sizeLower = food.size.toLowerCase();
   var type = (sizeLower.contains('lb') || sizeLower.contains('kg')) ? FoodType.dry : FoodType.wet;
   ScaffoldMessenger.of(context).hideCurrentSnackBar();
-  final saved = await showModalBottomSheet<bool>(
+  final saved = await showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
@@ -78,11 +82,16 @@ Future<(Food, FoodType)?> editFood(BuildContext context, WidgetRef ref, Food foo
               for (final t in [FoodType.dry, FoodType.wet, FoodType.treat])
                 ChoiceChip(label: Text(t.label), selected: type == t, onSelected: (_) => setLocal(() => type = t)),
             ]),
-            if (food.barcode != null) Text('Barcode ${food.barcode}', style: Theme.of(c).textTheme.bodySmall),
+            TextField(
+              controller: barcode,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Barcode (optional)', border: OutlineInputBorder()),
+            ),
             Row(children: [
+              if (!isNew) TextButton.icon(onPressed: () => Navigator.pop(c, 'delete'), icon: const Icon(Icons.delete_outline), label: const Text('Delete')),
               const Spacer(),
-              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-              FilledButton(onPressed: name.text.trim().isEmpty ? null : () => Navigator.pop(c, true), child: const Text('Save')),
+              TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+              FilledButton(onPressed: name.text.trim().isEmpty ? null : () => Navigator.pop(c, 'save'), child: const Text('Save')),
             ]),
           ]),
         ),
@@ -95,12 +104,16 @@ Future<(Food, FoodType)?> editFood(BuildContext context, WidgetRef ref, Food foo
     brand: brand.text.trim(),
     flavor: flavor.text.trim(),
     size: size.text.trim(),
-    barcode: food.barcode,
+    barcode: barcode.text.trim().isEmpty ? null : barcode.text.trim(),
   );
-  for (final t in [name, brand, flavor, size]) {
+  for (final t in [name, brand, flavor, size, barcode]) {
     t.dispose();
   }
-  if (saved != true) return null;
+  if (saved == 'delete' && context.mounted) {
+    if (await confirmDelete(context, '${food.description} from the food list (past feedings keep their entries)')) ref.read(storeProvider).deleteFood(food);
+    return null;
+  }
+  if (saved != 'save') return null;
   ref.read(storeProvider).saveFood(result);
   return (result, type);
 }
@@ -113,7 +126,25 @@ class FoodsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Foods'),
-        actions: [IconButton(tooltip: 'Import from CSV', icon: const Icon(Icons.upload_file), onPressed: () => importFoodsCsv(context, ref))],
+        actions: [
+          PopupMenuButton<String>(
+            tooltip: 'Add, download or upload',
+            onSelected: (v) => switch (v) {
+              'add' => editFood(context, ref, Food(name: ''), isNew: true),
+              'download' => shareFoodsCsv(context, foods),
+              _ => importFoodsCsv(context, ref),
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(value: 'add', child: ListTile(leading: Icon(Icons.add), title: Text('Add a food by hand'))),
+              PopupMenuItem(
+                value: 'download',
+                enabled: foods.isNotEmpty,
+                child: const ListTile(leading: Icon(Icons.download), title: Text('Download list (CSV)')),
+              ),
+              const PopupMenuItem(value: 'upload', child: ListTile(leading: Icon(Icons.upload_file), title: Text('Upload list (CSV)'))),
+            ],
+          ),
+        ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => scanAndConfirmFood(context, ref),
@@ -121,7 +152,7 @@ class FoodsScreen extends ConsumerWidget {
         label: const Text('Scan a food'),
       ),
       body: foods.isEmpty
-          ? const Center(child: EmptyState('🥫', 'No foods yet', 'Scan a can or bag to add it, or import a list from a CSV file (top right).'))
+          ? const Center(child: EmptyState('🥫', 'No foods yet', 'Scan a can or bag to add it, or upload a list from a CSV file (menu at top right).'))
           : ListView(padding: const EdgeInsets.only(bottom: 88), children: [
               for (final f in foods)
                 ListTile(
@@ -152,10 +183,11 @@ Future<void> importFoodsCsv(BuildContext context, WidgetRef ref) async {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 10,
         children: [
-          Text('Import foods from a CSV', style: Theme.of(c).textTheme.titleLarge),
+          Text('Upload foods from a CSV', style: Theme.of(c).textTheme.titleLarge),
           const Text(
             'Columns: name, brand, flavor, size, barcode. Put those names in the first row, in any order; only name is needed. '
-            "Foods already in the list (same barcode, or same name, brand, flavor and size) are updated, not doubled.",
+            "Foods already in the list (same barcode, or same name, brand, flavor and size) are updated, not doubled. "
+            'A downloaded list also has an id column: keep it, and your edits change the same foods (even a new name).',
           ),
           Container(
             padding: const EdgeInsets.all(8),
@@ -229,4 +261,19 @@ Future<void> importFoodsCsv(BuildContext context, WidgetRef ref) async {
     store.saveFood(f);
   }
   showMessage(context, 'Imported ${plural(result.all.length, 'food')}.');
+}
+
+/// Sends the food list as a CSV file: save it to Files or Drive, or email it, edit it
+/// in a spreadsheet, and upload it again. Rows keep their id, so edits update the same
+/// foods.
+Future<void> shareFoodsCsv(BuildContext context, List<Food> foods) async {
+  final box = context.findRenderObject() as RenderBox?;
+  await SharePlus.instance.share(
+    ShareParams(
+      files: [XFile.fromData(utf8.encode(foodsToCsv(foods)), mimeType: 'text/csv', name: 'pet-foods.csv')],
+      fileNameOverrides: ['pet-foods.csv'],
+      subject: 'Pet Tracker foods',
+      sharePositionOrigin: box == null ? null : box.localToGlobal(Offset.zero) & box.size,
+    ),
+  );
 }

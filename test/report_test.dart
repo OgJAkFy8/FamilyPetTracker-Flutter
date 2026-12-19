@@ -62,7 +62,7 @@ void main() {
 
   test('the summary is only what happened that day, pets and stations', () {
     final r = dayReport(data, DateTime(2026, 12, 12));
-    expect(r, contains('FRANKIE\n🍽️ Fed wet 7:00 AM, topped off dry 2:10 PM\n🧹 Picked up wet 9:00 AM: ¼ not eaten\n🏠 Arrived 6:57 AM'));
+    expect(r, contains('FRANKIE\n🍽️ Fed wet 7:00 AM, topped off dry 2:10 PM\n🧹 Picked up wet 9:00 AM: ¼ not eaten\n\n'));
     expect(r, contains('FELIX\n🤢 Vomit ×1\n📝 after breakfast'));
     expect(r, contains('PORCH\n🍽️ Fed wet 7:00 AM\n🧹 Picked up 10:00 PM\n👀 Seen: Frankie, 🦝 Raccoon'));
     // Frankie ate on the 11th too, but nothing on the 13th: nobody shows.
@@ -126,9 +126,35 @@ void main() {
       visits: [StationVisit(stationId: bowl, feedingId: 'f', petId: 'l', timestamp: ms(12, 7))],
     );
     final r = dayReport(d, DateTime(2026, 12, 12));
-    expect(r, contains("LIL' BIT\n🍽️ Fed wet 7:00 AM\n🚰 Fresh water 7:00 AM, topped off 3:00 PM\n🧹 Picked up wet 7:00 PM: amount unknown"));
+    expect(r, contains("LIL' BIT\n🍽️ Fed wet 7:00 AM\n🧹 Picked up wet 7:00 PM: amount unknown\n🚰 Fresh water 7:00 AM, topped off 3:00 PM"));
     expect(feedingsOf(fills, d.visits).length, 1, reason: 'water is not a meal');
     expect(stationBowls(fills, bowl, ms(12, 20)).keys, [FoodType.water], reason: 'still down after the wet was picked up');
     expect(fedLabel(['WATER']), 'Fresh water');
+  });
+
+  test('summary has walks and notes; the full log can be one list in time order', () {
+    final dog = Pet(id: 'd', name: 'Rex', species: 'Dog', walks: true);
+    final d2 = ReportData(
+      pets: [dog, ...data.pets],
+      foods: data.foods,
+      health: [...data.health, HealthEvent(petId: 'd', type: 'POOP', notes: 'on the walk', timestamp: ms(12, 8))],
+      meds: const [],
+      presence: data.presence,
+      walks: [Walk(petId: 'd', minutes: 20, meters: 1200, notes: 'met the neighbor', timestamp: ms(12, 7, 30))],
+      stations: data.stations,
+      fills: data.fills,
+      members: data.members,
+      visits: data.visits,
+    );
+    final sum = dayReport(d2, DateTime(2026, 12, 12));
+    expect(sum, contains('REX\n💩 Poop ×1\n🦮 Walk 20 min'));
+    expect(sum, contains('📝 on the walk, met the neighbor'));
+
+    final ordered = dayReport(d2, DateTime(2026, 12, 12), full: true, inOrder: true);
+    final lines = ordered.split('\n').skip(2).toList();
+    expect(lines.first, startsWith('6:50 AM Frankie: 👀 Seen at Porch'));
+    expect(ordered, contains('7:30 AM Rex: 🦮 Walk'));
+    expect(ordered, contains('Porch: picked up'));
+    expect(ordered, isNot(contains('FRANKIE')), reason: 'no per-pet groups');
   });
 }

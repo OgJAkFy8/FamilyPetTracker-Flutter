@@ -212,7 +212,7 @@ class StationScreen extends ConsumerWidget {
             icon: const Icon(Icons.cleaning_services_outlined),
             label: const Text('Picked up the bowls'),
           ),
-          OutlinedButton(onPressed: () => showWater(context, ref, stationId: stationId), child: const Text('$waterEmoji  Water')),
+          OutlinedButton(onPressed: () => showWater(context, ref, stationId: stationId), child: const EmojiText('$waterEmoji  Water')),
           TextButton(
             onPressed: () => open(StationFillScreen(stationId: stationId)),
             child: const Text('Fill with food details'),
@@ -275,7 +275,7 @@ class StationScreen extends ConsumerWidget {
                         ],
                       ),
                       for (final f in fill)
-                        Text(
+                        EmojiText(
                           f.isWater
                               ? '$waterEmoji Water'
                               : '${FoodType.from(f.foodType).label}: ${foodNames[f.foodId] ?? 'Food'}'

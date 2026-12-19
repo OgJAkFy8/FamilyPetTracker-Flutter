@@ -29,6 +29,7 @@ Future<void> showDayReport(BuildContext context, WidgetRef ref, {String? petId})
   final today = dateOnly(DateTime.now());
   var day = today;
   var full = false;
+  var inOrder = false;
   ScaffoldMessenger.of(context).hideCurrentSnackBar();
   await showModalBottomSheet<void>(
     context: context,
@@ -36,7 +37,7 @@ Future<void> showDayReport(BuildContext context, WidgetRef ref, {String? petId})
     showDragHandle: true,
     builder: (c) => StatefulBuilder(
       builder: (c, setLocal) {
-        final text = dayReport(data, day, petId: petId, full: full);
+        final text = dayReport(data, day, petId: petId, full: full, inOrder: inOrder);
         final yesterday = today.subtract(const Duration(days: 1));
         final other = day != today && day != yesterday;
         return ConstrainedBox(
@@ -72,6 +73,16 @@ Future<void> showDayReport(BuildContext context, WidgetRef ref, {String? petId})
                   selected: {full},
                   onSelectionChanged: (v) => setLocal(() => full = v.first),
                 ),
+                // The full log for everyone: by pet and station, or one list in time order.
+                if (full && petId == null)
+                  SegmentedButton<bool>(
+                    segments: const [
+                      ButtonSegment(value: false, label: Text('By pet & station')),
+                      ButtonSegment(value: true, label: Text('In time order')),
+                    ],
+                    selected: {inOrder},
+                    onSelectionChanged: (v) => setLocal(() => inOrder = v.first),
+                  ),
                 Flexible(
                   child: Container(
                     padding: const EdgeInsets.all(12),

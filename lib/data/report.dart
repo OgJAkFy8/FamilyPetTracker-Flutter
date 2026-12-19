@@ -31,9 +31,11 @@ class ReportData {
   final List<Member> members;
 }
 
-/// The day [day] for one pet ([petId]), or for every pet. The summary is what the
-/// pet's Today card shows; [full] lists every entry, and the stations.
-String dayReport(ReportData d, DateTime day, {String? petId, bool full = false}) {
+/// The day [day] for one pet ([petId]), or for every pet. The summary is a few lines
+/// per pet: fed, water, the litter box and sickness, walks and notes. [full] lists
+/// every entry, grouped by pet and then the stations, or with [inOrder] as one list
+/// in time order.
+String dayReport(ReportData d, DateTime day, {String? petId, bool full = false, bool inOrder = false}) {
   final start = DateTime(day.year, day.month, day.day).millisecondsSinceEpoch;
   final end = DateTime(day.year, day.month, day.day + 1).millisecondsSinceEpoch;
   bool inDay(int t) => t >= start && t < end;
@@ -63,12 +65,9 @@ String dayReport(ReportData d, DateTime day, {String? petId, bool full = false})
     // was left, the litter box and health counts, and any notes. A pet with nothing
     // logged that day is left out. Clock times, since the message is read later.
     String when(int t) => formatTime(t);
-    T? newest<T>(Iterable<T> xs, int Function(T) t) => xs.isEmpty ? null : xs.reduce((a, b) => t(a) >= t(b) ? a : b);
     var any = false;
     for (final pet in pets) {
       final own = bowlIdFor(pet.id);
-      final presence = newest(d.presence.where((p) => p.petId == pet.id && inDay(p.timestamp)), (p) => p.timestamp);
-      final walk = newest(d.walks.where((w) => w.petId == pet.id && inDay(w.timestamp)), (w) => w.timestamp);
       // "Fed wet 6:30 AM, topped off dry 2:10 PM"; at a station, "Put down wet and dry at Porch 7:05 AM".
       // "Fresh water 7:00 AM, topped off 3:00 PM" at the pet's own bowl.
       final water = [
@@ -97,16 +96,22 @@ String dayReport(ReportData d, DateTime day, {String? petId, bool full = false})
       final sorted = counts.entries.toList()..sort((a, b) => a.key.index.compareTo(b.key.index));
       final notes = events.map((h) => h.notes.trim()).where((n) => n.isNotEmpty).toList();
       final meds = d.meds.where((m) => m.petId == pet.id && inDay(m.timestamp)).toList()..sort((a, b) => a.timestamp.compareTo(b.timestamp));
+      final walks = d.walks.where((w) => w.petId == pet.id && inDay(w.timestamp)).toList()..sort((a, b) => a.timestamp.compareTo(b.timestamp));
+      // Notes from anything logged that day.
+      final allNotes = [
+        ...feedingsFor(pet.id, allFeedings).where((f) => inDay(f.time)).map((f) => f.first.notes),
+        ...notes,
+        ...walks.map((w) => w.notes),
+      ].map((n) => n.trim()).where((n) => n.isNotEmpty).toList();
+      // Fed, water, the litter box and sickness, walks, notes.
       final lines = [
         if (fed.isNotEmpty) '🍽️ $fed',
-        if (water.isNotEmpty) '$waterEmoji $water',
         for (final p in pickups) '🧹 $p',
-        if (presence != null) presence.arrived ? '🏠 Arrived ${when(presence.timestamp)}' : '🌳 Left ${when(presence.timestamp)}',
-        if (walk != null) '🦮 Walked ${when(walk.timestamp + walk.minutes * 60000)}',
-        // Litter box first, then sickness: "Poop ×1, Pee ×2, Vomit ×1".
+        if (water.isNotEmpty) '$waterEmoji $water',
         if (sorted.isNotEmpty)
           ([...sorted]..sort((a, b) => _reportOrder(a.key).compareTo(_reportOrder(b.key)))).map((e) => '${e.key.emoji} ${e.key.label} ×${e.value}').join(', '),
-        if (notes.isNotEmpty) '📝 ${notes.join(', ')}',
+        if (walks.isNotEmpty) '🦮 ${[for (final w in walks) 'Walk ${walkSummary(w.minutes, w.meters)} ${when(w.timestamp)}'].join(', ')}',
+        if (allNotes.isNotEmpty) '📝 ${allNotes.join(', ')}',
         for (final m in meds) '${m.label} ${when(m.timestamp)}',
       ];
       if (lines.isEmpty) continue;
@@ -149,6 +154,8 @@ String dayReport(ReportData d, DateTime day, {String? petId, bool full = false})
     return _plain(out.join('\n'));
   }
 
+  final byTime = inOrder && petId == null;
+  final merged = <(int, String)>[];
   for (final pet in pets) {
     final lines = <(int, String)>[];
     final feedings = feedingsFor(pet.id, allFeedings).where((f) => inDay(f.time)).toList();
@@ -189,6 +196,10 @@ String dayReport(ReportData d, DateTime day, {String? petId, bool full = false})
       lines.add((v.timestamp, '👀 Seen at ${stationNames[v.stationId] ?? 'a station'}${v.liked ? ' 👍' : ''}'));
     }
     lines.sort((a, b) => a.$1.compareTo(b.$1));
+    if (byTime) {
+      merged.addAll([for (final (t, text) in lines) (t, '${pet.name}: $text')]);
+      continue;
+    }
 
     out.add('');
     if (petId == null) out.add(pet.name.toUpperCase());
@@ -227,7 +238,9 @@ String dayReport(ReportData d, DateTime day, {String? petId, bool full = false})
       final kind = Visitor.from(v.visitor);
       lines.add((v.timestamp, '${kind.emoji} ${kind.label} at ${stationNames[v.stationId] ?? 'a station'}'));
     }
-    if (lines.isNotEmpty) {
+    if (byTime) {
+      merged.addAll(lines);
+    } else if (lines.isNotEmpty) {
       lines.sort((a, b) => a.$1.compareTo(b.$1));
       out
         ..add('')
@@ -235,6 +248,14 @@ String dayReport(ReportData d, DateTime day, {String? petId, bool full = false})
       for (final (t, text) in lines) {
         out.add('${formatTime(t)} $text');
       }
+    }
+  }
+  if (byTime) {
+    merged.sort((a, b) => a.$1.compareTo(b.$1));
+    out.add('');
+    if (merged.isEmpty) out.add('Nothing logged.');
+    for (final (t, text) in merged) {
+      out.add('${formatTime(t)} $text');
     }
   }
   return _plain(out.join('\n'));

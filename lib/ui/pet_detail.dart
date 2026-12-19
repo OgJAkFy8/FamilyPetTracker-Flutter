@@ -90,6 +90,9 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
           notes: g.first.notes,
           who: names[g.first.memberId],
         ),
+      // Water at the pet's own bowl.
+      for (final w in fills.where((f) => f.stationId == own && f.isWater && !f.isCleared))
+        _Entry(w.timestamp, '$waterEmoji ${fedLabel([w.foodType], topOff: w.topOff)}', Col.stationFeedings, w, notes: w.notes, who: names[w.memberId]),
       // Pick-ups of the pet's own bowl.
       for (final m in fills.where((f) => f.stationId == own && f.isCleared))
         _Entry(m.timestamp, '🧹 ${pickupLabel(fills, m)}', Col.stationFeedings, m, who: names[m.memberId]),

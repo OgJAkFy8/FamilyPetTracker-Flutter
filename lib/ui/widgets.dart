@@ -398,31 +398,86 @@ class LeftChips extends StatelessWidget {
   );
 }
 
-/// Text with emoji, where the pee marker is drawn as a yellow drop (blue is kept for water).
+/// Text with emoji, where the pee marker is drawn as a yellow drop and water as a
+/// color faucet, the same on every phone.
 class EmojiText extends StatelessWidget {
   const EmojiText(this.text, {super.key, this.style});
   final String text;
   final TextStyle? style;
   @override
   Widget build(BuildContext context) {
-    if (!text.contains(peeEmoji)) return Text(text, style: style);
+    if (!text.contains(peeEmoji) && !text.contains(waterEmoji)) return Text(text, style: style);
     final base = DefaultTextStyle.of(context).style.merge(style);
     final size = (base.fontSize ?? 14) * 1.15;
-    final parts = text.split(peeEmoji);
-    return Text.rich(
-      TextSpan(
-        children: [
-          for (final (i, p) in parts.indexed) ...[
-            if (i > 0)
-              WidgetSpan(
-                alignment: PlaceholderAlignment.middle,
-                child: Icon(Icons.water_drop, size: size, color: const Color(0xFFF2C21B)),
-              ),
-            TextSpan(text: p),
-          ],
-        ],
-      ),
-      style: style,
-    );
+    final spans = <InlineSpan>[];
+    final pattern = RegExp('${RegExp.escape(peeEmoji)}|${RegExp.escape(waterEmoji)}');
+    var at = 0;
+    for (final m in pattern.allMatches(text)) {
+      if (m.start > at) spans.add(TextSpan(text: text.substring(at, m.start)));
+      spans.add(
+        WidgetSpan(
+          alignment: PlaceholderAlignment.middle,
+          child: m.group(0) == peeEmoji ? Icon(Icons.water_drop, size: size, color: const Color(0xFFF2C21B)) : FaucetIcon(size: size),
+        ),
+      );
+      at = m.end;
+    }
+    if (at < text.length) spans.add(TextSpan(text: text.substring(at)));
+    return Text.rich(TextSpan(children: spans), style: style);
   }
+}
+
+/// The water faucet, drawn in color: a steel tap with a blue handle and a drop of water.
+class FaucetIcon extends StatelessWidget {
+  const FaucetIcon({super.key, this.size = 24});
+  final double size;
+  @override
+  Widget build(BuildContext context) => SizedBox.square(dimension: size, child: CustomPaint(painter: _FaucetPainter()));
+}
+
+class _FaucetPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width / 36;
+    canvas.scale(s);
+    const steel = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFE3E8EE), Color(0xFF8C98A6)]);
+    Paint fill(Color c) => Paint()..color = c;
+    Paint metal(Rect r) => Paint()..shader = steel.createShader(r);
+    // Wall plate.
+    final plate = RRect.fromRectAndRadius(const Rect.fromLTWH(1, 8, 4, 14), const Radius.circular(1.5));
+    canvas.drawRRect(plate, fill(const Color(0xFF6B7785)));
+    // Pipe out of the wall, and the spout turning down.
+    final pipe = Path()
+      ..moveTo(4, 12)
+      ..lineTo(20, 12)
+      ..quadraticBezierTo(27, 12, 27, 19)
+      ..lineTo(27, 24)
+      ..lineTo(21, 24)
+      ..lineTo(21, 20)
+      ..quadraticBezierTo(21, 18, 19, 18)
+      ..lineTo(4, 18)
+      ..close();
+    canvas.drawPath(pipe, metal(const Rect.fromLTWH(4, 12, 23, 12)));
+    canvas.drawPath(pipe, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.8
+      ..color = const Color(0xFF5E6A78));
+    // Valve stem and handle.
+    canvas.drawRect(const Rect.fromLTWH(11, 7, 4, 5), metal(const Rect.fromLTWH(11, 7, 4, 5)));
+    final handle = RRect.fromRectAndRadius(const Rect.fromLTWH(5, 3, 16, 4.5), const Radius.circular(2.25));
+    canvas.drawRRect(handle, fill(const Color(0xFF1E88E5)));
+    canvas.drawCircle(const Offset(13, 5.25), 1.6, fill(const Color(0xFFBBDEFB)));
+    // A drop of water.
+    final drop = Path()
+      ..moveTo(24, 26)
+      ..cubicTo(24, 26, 20, 30.5, 20, 32.2)
+      ..arcToPoint(const Offset(28, 32.2), radius: const Radius.circular(4), clockwise: false)
+      ..cubicTo(28, 30.5, 24, 26, 24, 26)
+      ..close();
+    canvas.drawPath(drop, fill(const Color(0xFF29B6F6)));
+    canvas.drawCircle(const Offset(22.6, 32), 0.9, fill(const Color(0xFFE1F5FE)));
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

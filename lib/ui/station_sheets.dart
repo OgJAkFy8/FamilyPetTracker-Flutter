@@ -454,14 +454,14 @@ Future<void> showWater(BuildContext context, WidgetRef ref, {String? stationId, 
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 8,
             children: [
-              Text('$waterEmoji Water', style: Theme.of(c).textTheme.titleLarge),
+              EmojiText('$waterEmoji Water', style: Theme.of(c).textTheme.titleLarge),
               if (bowls.length > 1) _bowlChips(bowls, bowl, (id) => setLocal(() => bowl = id)),
               Align(alignment: Alignment.centerLeft, child: DateTimeField(value: when, onChanged: (v) => setLocal(() => when = v))),
               Text(
                 water == null ? 'No water is down here.' : 'Down since ${formatDateTime(water.first.timestamp)}${water.length > 1 ? ', topped off ${formatTime(water.last.timestamp)}' : ''}',
                 style: Theme.of(c).textTheme.bodySmall,
               ),
-              FilledButton(onPressed: () => Navigator.pop(c, 'fresh'), child: const Text('$waterEmoji  Fresh water')),
+              FilledButton(onPressed: () => Navigator.pop(c, 'fresh'), child: const EmojiText('$waterEmoji  Fresh water')),
               if (water != null) ...[
                 OutlinedButton(onPressed: () => Navigator.pop(c, 'top'), child: const Text('➕  Topped off')),
                 OutlinedButton(onPressed: () => Navigator.pop(c, 'up'), child: const Text('🧹  Picked up')),

@@ -52,7 +52,7 @@ void main() {
     expect(lines.take(4), [
       startsWith('🍽️ Fed 12:04'),
       startsWith('$waterEmoji Watered 12:05'),
-      'Today: 💩×1  ${peeEmoji}×1  🤢×1',
+      'Today: 💩×1  $peeEmoji×1  🤢×1',
       '📝 on the couch',
     ]);
     expect(lines.any((l) => l.contains('Dry down')), isFalse);

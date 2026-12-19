@@ -433,7 +433,9 @@ class ChoreEditScreen extends ConsumerStatefulWidget {
 class _ChoreEditScreenState extends ConsumerState<ChoreEditScreen> {
   Chore? existing;
   final name = TextEditingController();
-  ChoreKind kind = ChoreKind.feed;
+  /// A new chore can be several jobs at once, one chore each; editing changes just one.
+  List<ChoreKind> kinds = [ChoreKind.feed];
+  ChoreKind get kind => kinds.isEmpty ? ChoreKind.feed : kinds.first;
   String? petId, stationId;
   List<String> assignees = [];
   Rotate rotate = Rotate.none;
@@ -448,7 +450,7 @@ class _ChoreEditScreenState extends ConsumerState<ChoreEditScreen> {
     existing = c;
     if (c != null) {
       name.text = c.name;
-      kind = ChoreKind.from(c.kind);
+      kinds = [ChoreKind.from(c.kind)];
       petId = c.petId;
       stationId = c.stationId;
       assignees = [...c.assignees];
@@ -472,8 +474,12 @@ class _ChoreEditScreenState extends ConsumerState<ChoreEditScreen> {
     final stations = ref.list(stationsProvider);
     final doing = ref.list(membersProvider).where((m) => m.chores).toList();
     final store = ref.read(storeProvider);
-    final usesStation = (kind == ChoreKind.feed || kind == ChoreKind.pickUp) && stations.isNotEmpty;
-    final canSave = weekdays.isNotEmpty && (kind != ChoreKind.custom || name.text.trim().isNotEmpty);
+    bool atStation(ChoreKind k) => k == ChoreKind.feed || k == ChoreKind.pickUp;
+    final usesStation = kinds.any(atStation) && stations.isNotEmpty;
+    final many = existing == null;
+    // One person, unless an older chore already takes turns between several.
+    final onePerson = existing == null || existing!.assignees.length < 2;
+    final canSave = weekdays.isNotEmpty && kinds.isNotEmpty && (!kinds.contains(ChoreKind.custom) || name.text.trim().isNotEmpty);
     const days = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
     return Scaffold(
@@ -497,20 +503,30 @@ class _ChoreEditScreenState extends ConsumerState<ChoreEditScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           Labeled(
-            'What job?',
+            many ? 'What jobs? (pick one or more)' : 'What job?',
             Wrap(
               spacing: 8,
               runSpacing: 4,
               children: [
                 for (final k in ChoreKind.values)
-                  ChoiceChip(
-                    label: EmojiText('${k.emoji} ${k.label}'),
-                    selected: kind == k,
-                    onSelected: (_) => setState(() {
-                      kind = k;
-                      if (!(k == ChoreKind.feed || k == ChoreKind.pickUp)) stationId = null;
-                    }),
-                  ),
+                  if (many)
+                    FilterChip(
+                      label: EmojiText('${k.emoji} ${k.label}'),
+                      selected: kinds.contains(k),
+                      onSelected: (on) => setState(() {
+                        on ? kinds.add(k) : kinds.remove(k);
+                        if (!kinds.any(atStation)) stationId = null;
+                      }),
+                    )
+                  else
+                    ChoiceChip(
+                      label: EmojiText('${k.emoji} ${k.label}'),
+                      selected: kind == k,
+                      onSelected: (_) => setState(() {
+                        kinds = [k];
+                        if (!atStation(k)) stationId = null;
+                      }),
+                    ),
               ],
             ),
           ),
@@ -518,8 +534,10 @@ class _ChoreEditScreenState extends ConsumerState<ChoreEditScreen> {
           TextField(
             controller: name,
             decoration: InputDecoration(
-              labelText: kind == ChoreKind.custom ? 'Name (brush Frankie, vacuum the cat tree)' : 'Name (optional)',
-              hintText: kind.label,
+              labelText: kinds.contains(ChoreKind.custom)
+                  ? 'Name${kinds.length > 1 ? ' of the other job' : ''} (brush Frankie, vacuum the cat tree)'
+                  : 'Name (optional)',
+              hintText: kinds.length == 1 ? kind.label : null,
               border: const OutlineInputBorder(),
             ),
             onChanged: (_) => setState(() {}),
@@ -570,6 +588,8 @@ class _ChoreEditScreenState extends ConsumerState<ChoreEditScreen> {
             'Who does it?',
             doing.isEmpty
                 ? const Text('Move family members into Settings → Chores first.')
+                : onePerson
+                ? MemberPicker(members: doing, selected: assignees.firstOrNull, onChanged: (v) => setState(() => assignees = [?v]))
                 : MultiMemberPicker(members: doing, selected: assignees, onChanged: (v) => setState(() => assignees = v)),
           ),
           if (assignees.length > 1) ...[
@@ -629,29 +649,33 @@ class _ChoreEditScreenState extends ConsumerState<ChoreEditScreen> {
           FilledButton(
             onPressed: canSave
                 ? () {
-                    store.saveChore(
-                      Chore(
-                        id: existing?.id,
-                        name: name.text.trim(),
-                        kind: kind.key,
-                        petId: petId,
-                        stationId: stationId,
-                        assignees: assignees,
-                        rotate: assignees.length > 1 ? rotate.key : Rotate.none.key,
-                        weekdays: weekdays.toList()..sort(),
-                        dueMinutes: due,
-                        graceMinutes: grace,
-                        points: points ?? kind.points,
-                        createdAt: existing?.createdAt,
-                      ),
-                    );
+                    // One chore per job, each with the same person, pet and schedule.
+                    for (final k in kinds) {
+                      store.saveChore(
+                        Chore(
+                          id: existing?.id,
+                          // With several jobs, the name is the other job's.
+                          name: kinds.length == 1 || k == ChoreKind.custom ? name.text.trim() : '',
+                          kind: k.key,
+                          petId: petId,
+                          stationId: atStation(k) ? stationId : null,
+                          assignees: assignees,
+                          rotate: assignees.length > 1 ? rotate.key : Rotate.none.key,
+                          weekdays: weekdays.toList()..sort(),
+                          dueMinutes: due,
+                          graceMinutes: grace,
+                          points: points ?? k.points,
+                          createdAt: existing?.createdAt,
+                        ),
+                      );
+                    }
                     Navigator.pop(context);
                   }
                 : null,
-            child: const Text('Save'),
+            child: Text(kinds.length > 1 ? 'Save ${kinds.length} chores' : 'Save'),
           ),
           const SizedBox(height: 8),
-          Text(_howItChecksOff(kind), style: Theme.of(context).textTheme.bodySmall),
+          for (final k in kinds) Text(_howItChecksOff(k), style: Theme.of(context).textTheme.bodySmall),
         ],
       ),
     );

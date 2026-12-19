@@ -4,6 +4,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/buttons.dart';
 import '../data/insights.dart';
 import '../data/models.dart';
 import '../state.dart';
@@ -59,6 +60,7 @@ class _StationEditScreenState extends ConsumerState<StationEditScreen> {
   final name = TextEditingController();
   final notes = TextEditingController();
   Set<String> petIds = {};
+  List<String>? buttons;
   Station? existing;
 
   @override
@@ -70,6 +72,7 @@ class _StationEditScreenState extends ConsumerState<StationEditScreen> {
       name.text = s.name;
       notes.text = s.notes;
       petIds = s.petIdList.toSet();
+      buttons = s.buttons;
     }
   }
 
@@ -131,6 +134,10 @@ class _StationEditScreenState extends ConsumerState<StationEditScreen> {
             decoration: const InputDecoration(labelText: 'Notes (optional)', border: OutlineInputBorder()),
           ),
           const SizedBox(height: 16),
+          if (ref.watch(advancedModeProvider)) ...[
+            MainButtonsPicker(all: stationButtons, usual: stationMainButtons, chosen: buttons, onChanged: (v) => setState(() => buttons = v)),
+            const SizedBox(height: 16),
+          ],
           FilledButton(
             onPressed: name.text.trim().isEmpty
                 ? null
@@ -138,7 +145,7 @@ class _StationEditScreenState extends ConsumerState<StationEditScreen> {
                     ref
                         .read(storeProvider)
                         .saveStation(
-                          Station(id: existing?.id, name: name.text.trim(), petIds: petIds.join(','), notes: notes.text.trim(), createdAt: existing?.createdAt),
+                          Station(id: existing?.id, name: name.text.trim(), petIds: petIds.join(','), notes: notes.text.trim(), createdAt: existing?.createdAt, buttons: buttons),
                         );
                     Navigator.pop(context);
                   },
@@ -187,39 +194,7 @@ class StationScreen extends ConsumerWidget {
           if (usual.isNotEmpty) Text('Usually: ${usual.join(', ')}', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
           Text(stationStatus(stationId, ref.list(stationFeedingsProvider), memberNames, nowMs())),
           const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: () => showPutDown(context, ref, stationId: stationId),
-                  icon: const Icon(Icons.restaurant),
-                  label: const Text('Put down'),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: () => showSeenSheet(context, ref, stationId: stationId),
-                  icon: const Icon(Icons.visibility),
-                  label: const Text('Seen'),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: store.lastFill(stationId, nowMs()).isEmpty ? null : () => showPickUp(context, ref, stationIds: [stationId]),
-            icon: const Icon(Icons.cleaning_services_outlined),
-            label: const Text('Picked up the bowls'),
-          ),
-          OutlinedButton(
-            onPressed: () => showWater(context, ref, stationId: stationId),
-            child: const EmojiText('$waterEmoji  Water'),
-          ),
-          TextButton(
-            onPressed: () => open(StationFillScreen(stationId: stationId)),
-            child: const Text('Fill with food details'),
-          ),
+          StationActions(station: station),
           const SizedBox(height: 12),
           if (fills.isEmpty) const EmptyState('🥣', 'Nothing put down yet', 'Tap "Put down" when you put food out.'),
           if (early.isNotEmpty)

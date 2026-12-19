@@ -5,6 +5,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/buttons.dart';
 import '../data/models.dart';
 import '../state.dart';
 import '../util/format.dart';
@@ -41,33 +42,40 @@ class QuickActions extends ConsumerWidget {
       if (arrived) onArrived(e.timestamp);
     }
 
-    _Button b(String emoji, String label, VoidCallback onTap) => (emoji, label, onTap, null);
     // Every bowl works the same, the pet's own or a shared station.
     void fillForm() => open(StationFillScreen(stationId: store.lastBowlFor(pet.id), eaters: {pet.id}, medsPetId: pet.id));
-    final feed = ('🍽️', 'Put down', advanced ? fillForm : () => showPutDown(context, ref, petId: pet.id), fillForm);
-    final pee = b(peeEmoji, 'Pee', () => health(HealthType.pee));
-    final poop = b('💩', 'Poop', () => health(HealthType.poop));
-    final vomit = b('🤢', 'Vomit', () => health(HealthType.vomit));
-    final hairball = b('🧶', 'Hairball', () => health(HealthType.hairball));
-    // Care, not symptoms: the water bowl (like food) and a scooped litter box (these check off chores).
-    final water = b(waterEmoji, 'Water', () => showWater(context, ref, petId: pet.id));
-    final litter = b('🪣', 'Litter', () => health(HealthType.litter));
-    final meds = b('💊', 'Meds', () => showMedSheet(context, ref, pet));
-    final walk = b('🦮', 'Walk', () => open(WalkScreen(petId: pet.id)));
-    final arrived = b('🏠', 'Arrived', () => presence(true));
-    final left = b('🌳', 'Left', () => presence(false));
-    final pickUp = b('🧹', 'Picked up', () => showPickUp(context, ref, petId: pet.id));
+    _Button button(ActionButton x) => (
+      x.emoji,
+      x.label,
+      switch (x) {
+        ActionButton.feed => advanced ? fillForm : () => showPutDown(context, ref, petId: pet.id),
+        ActionButton.seen => () => showSeenSheet(context, ref, petId: pet.id),
+        ActionButton.pickUp => () => showPickUp(context, ref, petId: pet.id),
+        // Care, not symptoms: the water bowl (like food) and a scooped litter box (these check off chores).
+        ActionButton.water => () => showWater(context, ref, petId: pet.id),
+        ActionButton.pee => () => health(HealthType.pee),
+        ActionButton.poop => () => health(HealthType.poop),
+        ActionButton.vomit => () => health(HealthType.vomit),
+        ActionButton.hairball => () => health(HealthType.hairball),
+        ActionButton.litter => () => health(HealthType.litter),
+        ActionButton.meds => () => showMedSheet(context, ref, pet),
+        ActionButton.walk => () => open(WalkScreen(petId: pet.id)),
+        ActionButton.arrived => () => presence(true),
+        ActionButton.left => () => presence(false),
+        ActionButton.fill => fillForm,
+      },
+      x == ActionButton.feed ? fillForm : null,
+    );
     final hasStations = (ref.watch(stationsProvider).value ?? const []).isNotEmpty;
-    final seen = b('👀', 'Seen', () => showSeenSheet(context, ref, petId: pet.id));
 
     // Outdoor pets: feeding and coming and going. Indoor pets: feeding and the litter box.
-    // Everything else is under More.
-    final (main, more) = pet.outdoor
-        ? (hasStations
-              ? ([feed, seen, arrived, left], [pickUp, pee, poop, vomit, hairball, meds, water, if (pet.walks) walk])
-              : ([feed, pickUp, arrived, left], [pee, poop, vomit, hairball, meds, water, if (pet.walks) walk]))
-        : ([feed, pickUp, pee, poop, vomit, if (pet.walks) walk], [hairball, meds, water, litter, if (hasStations) seen]);
-    final buttons = <_Button>[...main, b('📝', 'More', () => _showMore(context, pet, more, () => open(HealthScreen(petId: pet.id))))];
+    // Or whatever the head of household picked; this person's chores first. The rest is under More.
+    final (all, usual) = petButtons(pet, hasStations: hasStations);
+    final (main, more) = arrangeButtons(all: all, usual: usual, chosen: pet.buttons, mine: ref.watch(myChoreButtonsProvider)[pet.id] ?? const {});
+    final buttons = <_Button>[
+      ...main.map(button),
+      ('📝', 'More', () => _showMore(context, 'More for ${pet.name}', more.map(button).toList(), () => open(HealthScreen(petId: pet.id))), null),
+    ];
 
     return _grid(context, buttons, columns: buttons.length <= 4 ? 4 : 3);
   }
@@ -109,7 +117,7 @@ Widget _grid(BuildContext context, List<_Button> buttons, {int columns = 4}) => 
 );
 
 /// The buttons that aren't on the pet's page, plus the full health form.
-Future<void> _showMore(BuildContext context, Pet pet, List<_Button> buttons, VoidCallback openForm) async {
+Future<void> _showMore(BuildContext context, String title, List<_Button> buttons, VoidCallback? openForm) async {
   ScaffoldMessenger.of(context).hideCurrentSnackBar();
   final picked = await showModalBottomSheet<VoidCallback>(
     context: context,
@@ -122,13 +130,14 @@ Future<void> _showMore(BuildContext context, Pet pet, List<_Button> buttons, Voi
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 12,
           children: [
-            Text('More for ${pet.name}', style: Theme.of(c).textTheme.titleLarge),
+            Text(title, style: Theme.of(c).textTheme.titleLarge),
             _grid(c, [for (final (e, l, onTap, _) in buttons) (e, l, () => Navigator.pop(c, onTap), null)]),
-            TextButton.icon(
-              onPressed: () => Navigator.pop(c, openForm),
-              icon: const Icon(Icons.edit_note),
-              label: const Text('Health form: count, notes, photo, earlier time'),
-            ),
+            if (openForm != null)
+              TextButton.icon(
+                onPressed: () => Navigator.pop(c, openForm),
+                icon: const Icon(Icons.edit_note),
+                label: const Text('Health form: count, notes, photo, earlier time'),
+              ),
           ],
         ),
       ),
@@ -272,4 +281,84 @@ Future<void> editEntry(BuildContext context, WidgetRef ref, String col, Record r
     return;
   }
   store.editEntry(col, r, time: when, petId: petId, notes: text, quartersEaten: isServing && !fill.topOff ? eaten : null, hasMeds: isServing ? hasMeds : null);
+}
+
+/// A feeding station's one-tap buttons: the main ones, this person's chores first, and More.
+class StationActions extends ConsumerWidget {
+  const StationActions({super.key, required this.station});
+  final Station station;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final id = station.id;
+    final hasFood = ref.read(storeProvider).lastFill(id, nowMs()).isNotEmpty;
+    ref.watch(stationFeedingsProvider);
+    _Button button(ActionButton x) => (
+      x.emoji,
+      x.label,
+      switch (x) {
+        ActionButton.seen => () => showSeenSheet(context, ref, stationId: id),
+        ActionButton.pickUp => () => hasFood ? showPickUp(context, ref, stationIds: [id]) : showMessage(context, 'No food is down at ${station.name}.'),
+        ActionButton.water => () => showWater(context, ref, stationId: id),
+        ActionButton.fill => () => Navigator.push(context, MaterialPageRoute(builder: (_) => StationFillScreen(stationId: id))),
+        _ => () => showPutDown(context, ref, stationId: id),
+      },
+      null,
+    );
+    final (main, more) = arrangeButtons(
+      all: stationButtons,
+      usual: stationMainButtons,
+      chosen: station.buttons,
+      mine: ref.watch(myChoreButtonsProvider)[id] ?? const {},
+    );
+    final buttons = <_Button>[
+      ...main.map(button),
+      if (more.isNotEmpty) ('📝', 'More', () => _showMore(context, 'More for ${station.name}', more.map(button).toList(), null), null),
+    ];
+    return _grid(context, buttons, columns: buttons.length <= 4 ? 4 : 3);
+  }
+}
+
+/// For the head of household: which buttons are on the main screen for a pet or station,
+/// in the order tapped. The rest go under More. Null means the usual ones.
+class MainButtonsPicker extends StatelessWidget {
+  const MainButtonsPicker({super.key, required this.all, required this.usual, required this.chosen, required this.onChanged});
+  final List<ActionButton> all, usual;
+  final List<String>? chosen;
+  final ValueChanged<List<String>?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final picked = chosen == null ? usual : [for (final k in chosen!) ?ActionButton.from(k)];
+    final choices = {...picked, ...all}.toList();
+    return Labeled(
+      'Main buttons (for everyone; the rest go under More)',
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final x in choices)
+                FilterChip(
+                  label: EmojiText('${picked.contains(x) ? '${picked.indexOf(x) + 1}. ' : ''}${x.emoji} ${x.label}'),
+                  selected: picked.contains(x),
+                  onSelected: (on) => onChanged([
+                    for (final p in picked)
+                      if (p != x) p.name,
+                    if (on) x.name,
+                  ]),
+                ),
+            ],
+          ),
+          Text(
+            'Tap in the order you want them. Someone with a chore here also sees that chore\'s button first.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          if (chosen != null) TextButton(onPressed: () => onChanged(null), child: const Text('Back to the usual buttons')),
+        ],
+      ),
+    );
+  }
 }

@@ -325,13 +325,29 @@ class _Pets extends ConsumerWidget {
           Text('Feeding stations', style: Theme.of(context).textTheme.titleLarge),
           for (final st in stations)
             Card(
-              child: ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                leading: const Text('🥣', style: TextStyle(fontSize: 36)),
-                title: Text(st.name, style: Theme.of(context).textTheme.titleLarge),
-                subtitle: Text(stationStatus(st.id, fills, names, now)),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => StationScreen(stationId: st.id))),
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                      leading: const Text('🥣', style: TextStyle(fontSize: 36)),
+                      title: Text(st.name, style: Theme.of(context).textTheme.titleLarge),
+                      subtitle: Text(stationStatus(st.id, fills, names, now)),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => StationScreen(stationId: st.id))),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      // Regular-size labels, so the button grid fits.
+                      child: Theme(
+                        data: ThemeData(colorScheme: Theme.of(context).colorScheme),
+                        child: StationActions(station: st),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
         ],

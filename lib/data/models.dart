@@ -15,6 +15,7 @@ typedef Json = Map<String, dynamic>;
 
 String _s(Json d, String k, [String fallback = '']) => (d[k] as String?) ?? fallback;
 String? _sn(Json d, String k) => d[k] as String?;
+List<String>? _strings(Json d, String k) => (d[k] as List?)?.whereType<String>().toList();
 int _i(Json d, String k, [int fallback = 0]) => (d[k] as num?)?.toInt() ?? fallback;
 bool _b(Json d, String k, [bool fallback = false]) => (d[k] as bool?) ?? fallback;
 
@@ -36,6 +37,10 @@ class Pet implements Record {
 
   /// The food logged when someone taps Dry or Wet without picking or scanning one.
   final String? usualDryFoodId, usualWetFoodId;
+
+  /// The main buttons the head of household picked (ActionButton names), or null for
+  /// the usual ones.
+  final List<String>? buttons;
   Pet({
     String? id,
     required this.name,
@@ -47,6 +52,7 @@ class Pet implements Record {
     bool? walks,
     this.usualDryFoodId,
     this.usualWetFoodId,
+    this.buttons,
   }) : id = id ?? newId(),
       createdAt = createdAt ?? nowMs(),
       walks = walks ?? species == 'Dog';
@@ -61,6 +67,7 @@ class Pet implements Record {
     walks: d['walks'] as bool?,
     usualDryFoodId: _sn(d, 'usualDryFoodId'),
     usualWetFoodId: _sn(d, 'usualWetFoodId'),
+    buttons: _strings(d, 'buttons'),
   );
   @override
   Json toMap() => {
@@ -73,6 +80,7 @@ class Pet implements Record {
     'walks': walks,
     'usualDryFoodId': usualDryFoodId,
     'usualWetFoodId': usualWetFoodId,
+    'buttons': buttons,
   };
 
   /// The usual food of a kind, if one is set.
@@ -90,6 +98,7 @@ class Pet implements Record {
     bool? outdoor,
     bool? walks,
     (String?, String?)? usualFoods,
+    (List<String>?,)? buttons,
   }) => Pet(
     id: id,
     name: name ?? this.name,
@@ -101,6 +110,7 @@ class Pet implements Record {
     walks: walks ?? this.walks,
     usualDryFoodId: usualFoods != null ? usualFoods.$1 : usualDryFoodId,
     usualWetFoodId: usualFoods != null ? usualFoods.$2 : usualWetFoodId,
+    buttons: buttons != null ? buttons.$1 : this.buttons,
   );
 }
 
@@ -440,12 +450,23 @@ class Station implements Record {
   /// Pets who usually eat here, comma-separated ids.
   final String petIds;
   final int createdAt;
-  Station({String? id, required this.name, this.petIds = '', this.notes = '', int? createdAt}) : id = id ?? newId(), createdAt = createdAt ?? nowMs();
+
+  /// The main buttons the head of household picked, or null for the usual ones.
+  final List<String>? buttons;
+  Station({String? id, required this.name, this.petIds = '', this.notes = '', int? createdAt, this.buttons})
+    : id = id ?? newId(),
+      createdAt = createdAt ?? nowMs();
   List<String> get petIdList => petIds.split(',').where((s) => s.isNotEmpty).toList();
-  factory Station.fromDoc(String id, Json d) =>
-      Station(id: id, name: _s(d, 'name', '?'), petIds: _s(d, 'petIds'), notes: _s(d, 'notes'), createdAt: _i(d, 'createdAt'));
+  factory Station.fromDoc(String id, Json d) => Station(
+    id: id,
+    name: _s(d, 'name', '?'),
+    petIds: _s(d, 'petIds'),
+    notes: _s(d, 'notes'),
+    createdAt: _i(d, 'createdAt'),
+    buttons: _strings(d, 'buttons'),
+  );
   @override
-  Json toMap() => {'name': name, 'petIds': petIds, 'notes': notes, 'createdAt': createdAt};
+  Json toMap() => {'name': name, 'petIds': petIds, 'notes': notes, 'createdAt': createdAt, 'buttons': buttons};
 }
 
 /// One serving put in a bowl, at a pet's own bowl or a shared feeding station. Servings

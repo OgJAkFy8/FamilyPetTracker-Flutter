@@ -6,6 +6,7 @@ import 'package:pettracker/data/models.dart';
 import 'package:pettracker/state.dart';
 import 'package:pettracker/ui/chores.dart';
 import 'package:pettracker/ui/kid.dart';
+import 'package:pettracker/ui/quick.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -36,7 +37,7 @@ void main() {
             householdProvider.overrideWith((ref) => Stream.value(null)),
             membersProvider.overrideWith((ref) => Stream.value(members)),
             petsProvider.overrideWith((ref) => Stream.value(pets)),
-            stationsProvider.overrideWith((ref) => Stream.value(const <Station>[])),
+            stationsProvider.overrideWith((ref) => Stream.value([Station(id: 'p', name: 'Porch', buttons: ['water', 'feed'])])),
             choresProvider.overrideWith((ref) => Stream.value([feed, water, brush])),
             choreMarksProvider.overrideWith((ref) => Stream.value(marks)),
             mealsProvider.overrideWith((ref) => Stream.value(const <Meal>[])),
@@ -78,6 +79,10 @@ void main() {
     await tester.tap(find.text('Pets'));
     await tester.pumpAndSettle();
     expect(find.text('Frankie'), findsOneWidget);
+    // The Porch has the buttons the head of household picked, in order, then More.
+    await tester.scrollUntilVisible(find.byType(StationActions), 200, scrollable: find.byType(Scrollable).first);
+    final porch = find.descendant(of: find.byType(StationActions), matching: find.byType(Text));
+    expect(tester.widgetList<Text>(porch).map((t) => t.data).whereType<String>().toList(), ['Water', '🍽️', 'Put down', '📝', 'More']);
 
     await tester.tap(find.text('Calendar'));
     await tester.pumpAndSettle();

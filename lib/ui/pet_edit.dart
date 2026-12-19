@@ -2,9 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/buttons.dart';
 import '../data/insights.dart';
 import '../data/models.dart';
 import '../state.dart';
+import 'quick.dart';
 import 'widgets.dart';
 
 class PetEditScreen extends ConsumerStatefulWidget {
@@ -24,6 +26,7 @@ class _PetEditScreenState extends ConsumerState<PetEditScreen> {
   bool? walks;
   bool shared = false;
   String? usualDry, usualWet;
+  List<String>? buttons;
   Pet? existing;
 
   @override
@@ -40,6 +43,7 @@ class _PetEditScreenState extends ConsumerState<PetEditScreen> {
       walks = p.walks;
       usualDry = p.usualDryFoodId;
       usualWet = p.usualWetFoodId;
+      buttons = p.buttons;
       shared = isShared(p, ref.read(stationsProvider).value ?? const []);
     }
   }
@@ -139,6 +143,18 @@ class _PetEditScreenState extends ConsumerState<PetEditScreen> {
           const SizedBox(height: 12),
           _usualFood('Usual wet food', FoodType.wet, usualWet, (v) => setState(() => usualWet = v)),
           const SizedBox(height: 16),
+          if (ref.watch(advancedModeProvider)) ...[
+            Builder(
+              builder: (context) {
+                final (all, usual) = petButtons(
+                  Pet(id: p?.id, name: '', outdoor: outdoor, walks: walks ?? species == 'Dog'),
+                  hasStations: ref.list(stationsProvider).isNotEmpty,
+                );
+                return MainButtonsPicker(all: all, usual: usual, chosen: buttons, onChanged: (v) => setState(() => buttons = v));
+              },
+            ),
+            const SizedBox(height: 16),
+          ],
           TextField(
             controller: notes,
             minLines: 2,
@@ -157,7 +173,7 @@ class _PetEditScreenState extends ConsumerState<PetEditScreen> {
                     final bowlName = "${name.text.trim()}'s bowl";
                     if (shared && (bowl == null || (bowl.name == "${base.name}'s bowl" && bowl.name != bowlName))) {
                       store.saveStation(
-                        Station(id: bowlIdFor(base.id), name: bowlName, petIds: bowl?.petIds ?? base.id, notes: bowl?.notes ?? '', createdAt: bowl?.createdAt),
+                        Station(id: bowlIdFor(base.id), name: bowlName, petIds: bowl?.petIds ?? base.id, notes: bowl?.notes ?? '', createdAt: bowl?.createdAt, buttons: bowl?.buttons),
                       );
                     } else if (!shared && bowl != null) {
                       store.deleteStation(bowl);
@@ -172,6 +188,7 @@ class _PetEditScreenState extends ConsumerState<PetEditScreen> {
                         outdoor: outdoor,
                         walks: walks ?? species == 'Dog',
                         usualFoods: (usualDry, usualWet),
+                        buttons: (buttons,),
                       ),
                     );
                     Navigator.pop(context);

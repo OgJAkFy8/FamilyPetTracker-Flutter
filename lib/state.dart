@@ -8,6 +8,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'data/buttons.dart';
 import 'data/care_alerts.dart';
 import 'data/chores.dart';
 import 'data/insights.dart';
@@ -119,6 +120,19 @@ final choreMarksProvider = _collection(Col.choreMarks, ChoreMark.fromDoc);
 
 /// Chores is on once the head of household has moved someone into Settings → Chores.
 final choresOnProvider = Provider<bool>((ref) => (ref.watch(membersProvider).value ?? const <Member>[]).any((m) => m.chores));
+
+/// This phone's person's chores today, as buttons, by pet or station id: they come first.
+final myChoreButtonsProvider = Provider<Map<String, Set<ActionButton>>>((ref) {
+  final me = ref.watch(currentMemberIdProvider);
+  if (me == null || !ref.watch(choresOnProvider)) return const {};
+  final out = <String, Set<ActionButton>>{};
+  for (final cd in ref.watch(choreBookProvider).day(DateTime.now(), nowMs()).where((cd) => cd.doers.contains(me))) {
+    final b = buttonForChore(ChoreKind.from(cd.chore.kind));
+    final where = cd.chore.stationId ?? cd.chore.petId;
+    if (b != null && where != null) (out[where] ??= {}).add(b);
+  }
+  return out;
+});
 
 /// How many of this phone's person's chores are due or overdue right now.
 final myOpenChoresProvider = Provider<int>((ref) {

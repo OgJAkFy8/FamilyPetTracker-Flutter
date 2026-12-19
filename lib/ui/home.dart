@@ -131,11 +131,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     context,
                     pet,
                     ate: lastAte(pet, fills, visits, bowls),
-                    dryLine: dryBowlLine(pet, fills, now),
-                    waterLine: waterLine(bowlIdFor(pet.id), fills, now, (t) => clockTime(t, now)),
+                    lastWater: newest(fills.where((f) => f.stationId == bowlIdFor(pet.id) && f.isWater && !f.isCleared), (f) => f.timestamp),
                     lastPresence: newest(presence.where((p) => p.petId == pet.id), (p) => p.timestamp),
-                    lastWalk: newest(walks.where((w) => w.petId == pet.id), (w) => w.timestamp),
                     healthToday: health.where((h) => h.petId == pet.id && h.timestamp >= startOfToday).toList(),
+                    walksToday: walks.where((w) => w.petId == pet.id && w.timestamp >= startOfToday).length,
+                    // Anything noted today, on one line.
+                    notesToday: [
+                      for (final h in health.where((h) => h.petId == pet.id && h.timestamp >= startOfToday)) h.notes,
+                      for (final w in walks.where((w) => w.petId == pet.id && w.timestamp >= startOfToday)) w.notes,
+                      for (final d in meds.where((d) => d.petId == pet.id && d.timestamp >= startOfToday)) d.notes,
+                      for (final f in feedings.where((f) => f.time >= startOfToday && f.eaters.any((v) => v.petId == pet.id))) f.first.notes,
+                    ].map((n) => n.trim()).where((n) => n.isNotEmpty).join(' · '),
                     // Fed recently: ate at its bowl or a station, or was seen at one.
                     recentlyFed: visits.any((v) => v.petId == pet.id && v.timestamp >= fedSince),
                     names: names,
@@ -205,11 +211,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     BuildContext context,
     Pet pet, {
     LastAte? ate,
-    String? dryLine,
-    String? waterLine,
+    StationFeeding? lastWater,
     PresenceEvent? lastPresence,
-    Walk? lastWalk,
     required List<HealthEvent> healthToday,
+    required int walksToday,
+    required String notesToday,
     required bool recentlyFed,
     required Map<String, String> names,
     required int now,
@@ -220,18 +226,28 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       final t = HealthType.from(h.type);
       counts[t] = (counts[t] ?? 0) + h.count;
     }
-    final sorted = counts.entries.toList()..sort((a, b) => a.key.index.compareTo(b.key.index));
+    // Litter box first, then sickness, as in the report.
+    int order(HealthType t) => switch (t) {
+      HealthType.poop => 0,
+      HealthType.diarrhea => 1,
+      HealthType.pee => 2,
+      _ => 3 + t.index,
+    };
+    final sorted = counts.entries.toList()..sort((a, b) => order(a.key).compareTo(order(b.key)));
+    final today = [for (final e in sorted) '${e.key.emoji}×${e.value}', if (walksToday > 0) '🦮×$walksToday'];
+    // What was done, not the cleanup: fed, watered, today's health, and notes.
     return _tile(
       context,
       avatar: PetAvatar(pet),
       title: pet.name,
       lines: [
         lastAteLine(ate, names, (t) => clockTime(t, now)),
-        ?dryLine,
-        ?waterLine,
+        if (lastWater != null)
+          '$waterEmoji ${lastWater.topOff ? 'Topped off water' : 'Watered'} ${clockTime(lastWater.timestamp, now)}'
+              '${names[lastWater.memberId] != null ? ' by ${names[lastWater.memberId]}' : ''}',
         if (pet.outdoor) presenceLine(lastPresence, now),
-        if (pet.walks) lastWalk == null ? '🦮 No walks logged yet' : '🦮 Walked ${clockTime(lastWalk.timestamp + lastWalk.minutes * 60000, now)}',
-        if (sorted.isNotEmpty) 'Today: ${sorted.map((e) => '${e.key.emoji}×${e.value}').join('  ')}',
+        if (today.isNotEmpty) 'Today: ${today.join('  ')}',
+        if (notesToday.isNotEmpty) '📝 $notesToday',
       ],
       highlighted: recentlyFed,
       onTap: onTap,
@@ -265,7 +281,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   spacing: 2,
                   children: [
                     Text(title, style: Theme.of(context).textTheme.titleLarge),
-                    for (final l in lines) EmojiText(l),
+                    for (final l in lines) EmojiText(l, maxLines: 1),
                   ],
                 ),
               ),

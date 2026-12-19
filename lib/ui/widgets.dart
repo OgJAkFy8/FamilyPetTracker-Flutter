@@ -401,12 +401,16 @@ class LeftChips extends StatelessWidget {
 /// Text with emoji, where the pee marker is drawn as a yellow drop and water as a
 /// color faucet, the same on every phone.
 class EmojiText extends StatelessWidget {
-  const EmojiText(this.text, {super.key, this.style});
+  const EmojiText(this.text, {super.key, this.style, this.maxLines});
   final String text;
   final TextStyle? style;
+
+  /// Cut long text short with an ellipsis.
+  final int? maxLines;
   @override
   Widget build(BuildContext context) {
-    if (!text.contains(peeEmoji) && !text.contains(waterEmoji)) return Text(text, style: style);
+    final overflow = maxLines == null ? null : TextOverflow.ellipsis;
+    if (!text.contains(peeEmoji) && !text.contains(waterEmoji)) return Text(text, style: style, maxLines: maxLines, overflow: overflow);
     final base = DefaultTextStyle.of(context).style.merge(style);
     final size = (base.fontSize ?? 14) * 1.15;
     final spans = <InlineSpan>[];
@@ -423,7 +427,7 @@ class EmojiText extends StatelessWidget {
       at = m.end;
     }
     if (at < text.length) spans.add(TextSpan(text: text.substring(at)));
-    return Text.rich(TextSpan(children: spans), style: style);
+    return Text.rich(TextSpan(children: spans), style: style, maxLines: maxLines, overflow: overflow);
   }
 }
 

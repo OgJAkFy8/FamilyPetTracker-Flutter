@@ -200,7 +200,7 @@ List<FoodScore> foodScores(String petId, List<PetStationMeal> meals, List<Food> 
   for (final sm in meals) {
     for (final f in sm.servings.where((f) => !f.topOff)) {
       final foodId = f.foodId;
-      if (foodId == null || !byId.containsKey(foodId)) continue;
+      if (foodId == null || isGenericFood(foodId) || !byId.containsKey(foodId)) continue;
       served[foodId] = (served[foodId] ?? 0) + 1;
       if (sm.visit.liked) liked[foodId] = (liked[foodId] ?? 0) + 1;
       if (sm.petsSharing <= 1 && f.quartersEaten >= 0) {

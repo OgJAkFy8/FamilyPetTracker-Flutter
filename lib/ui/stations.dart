@@ -405,7 +405,12 @@ class _StationFillScreenState extends ConsumerState<StationFillScreen> {
           form.select(food);
         }
       }
-      if (!dry.enabled && !wet.enabled) dry.enabled = true;
+      if (!dry.enabled && !wet.enabled) {
+        dry.enabled = true;
+        // At a pet's own bowl, start with its usual dry food.
+        final usual = foodById[pets.where((p) => p.id == petOfBowl(bowl)).firstOrNull?.usualDryFoodId];
+        if (private && usual != null) dry.select(usual);
+      }
     }
 
     final canSave =

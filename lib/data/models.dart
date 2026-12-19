@@ -33,8 +33,21 @@ class Pet implements Record {
 
   /// Shows a Walk button and walk totals, e.g. for dogs.
   final bool walks;
-  Pet({String? id, required this.name, this.species = 'Cat', this.notes = '', this.photoPath, int? createdAt, this.outdoor = false, bool? walks})
-    : id = id ?? newId(),
+
+  /// The food logged when someone taps Dry or Wet without picking or scanning one.
+  final String? usualDryFoodId, usualWetFoodId;
+  Pet({
+    String? id,
+    required this.name,
+    this.species = 'Cat',
+    this.notes = '',
+    this.photoPath,
+    int? createdAt,
+    this.outdoor = false,
+    bool? walks,
+    this.usualDryFoodId,
+    this.usualWetFoodId,
+  }) : id = id ?? newId(),
       createdAt = createdAt ?? nowMs(),
       walks = walks ?? species == 'Dog';
   factory Pet.fromDoc(String id, Json d) => Pet(
@@ -46,10 +59,38 @@ class Pet implements Record {
     createdAt: _i(d, 'createdAt'),
     outdoor: _b(d, 'outdoor'),
     walks: d['walks'] as bool?,
+    usualDryFoodId: _sn(d, 'usualDryFoodId'),
+    usualWetFoodId: _sn(d, 'usualWetFoodId'),
   );
   @override
-  Json toMap() => {'name': name, 'species': species, 'photoPath': photoPath, 'notes': notes, 'createdAt': createdAt, 'outdoor': outdoor, 'walks': walks};
-  Pet copyWith({String? name, String? species, String? notes, String? photoPath, bool clearPhoto = false, bool? outdoor, bool? walks}) => Pet(
+  Json toMap() => {
+    'name': name,
+    'species': species,
+    'photoPath': photoPath,
+    'notes': notes,
+    'createdAt': createdAt,
+    'outdoor': outdoor,
+    'walks': walks,
+    'usualDryFoodId': usualDryFoodId,
+    'usualWetFoodId': usualWetFoodId,
+  };
+
+  /// The usual food of a kind, if one is set.
+  String? usualFoodFor(FoodType t) => switch (t) {
+    FoodType.dry => usualDryFoodId,
+    FoodType.wet => usualWetFoodId,
+    _ => null,
+  };
+  Pet copyWith({
+    String? name,
+    String? species,
+    String? notes,
+    String? photoPath,
+    bool clearPhoto = false,
+    bool? outdoor,
+    bool? walks,
+    (String?, String?)? usualFoods,
+  }) => Pet(
     id: id,
     name: name ?? this.name,
     species: species ?? this.species,
@@ -58,6 +99,8 @@ class Pet implements Record {
     createdAt: createdAt,
     outdoor: outdoor ?? this.outdoor,
     walks: walks ?? this.walks,
+    usualDryFoodId: usualFoods != null ? usualFoods.$1 : usualDryFoodId,
+    usualWetFoodId: usualFoods != null ? usualFoods.$2 : usualWetFoodId,
   );
 }
 
@@ -89,6 +132,17 @@ class Food implements Record {
   /// "Friskies Pate · Salmon · 5.5 oz".
   String get description => [name, if (flavor.isNotEmpty) flavor, if (size.isNotEmpty) size].join(' · ');
 }
+
+/// Built in, for food put down without picking or scanning one: "Fed wet, brand not
+/// recorded". Not stored, can't be edited or deleted, and left out of likes and trends.
+const genericWetFoodId = 'generic-wet', genericDryFoodId = 'generic-dry';
+final genericFoods = [Food(id: genericWetFoodId, name: 'Wet (unspecified)'), Food(id: genericDryFoodId, name: 'Dry (unspecified)')];
+bool isGenericFood(String? id) => id == genericWetFoodId || id == genericDryFoodId;
+String? genericFoodFor(FoodType t) => switch (t) {
+  FoodType.wet => genericWetFoodId,
+  FoodType.dry => genericDryFoodId,
+  _ => null,
+};
 
 /// Water is a faucet; the blue drop is gone (pee is a yellow drop).
 const waterEmoji = '🚰';

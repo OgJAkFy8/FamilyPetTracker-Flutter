@@ -93,16 +93,18 @@ final householdProvider = StreamProvider<Household?>((ref) {
   return ref.watch(repoProvider).watchHousehold(hid);
 });
 
-StreamProvider<List<T>> _collection<T>(String col, FromDoc<T> from) => StreamProvider<List<T>>((ref) {
+StreamProvider<List<T>> _collection<T>(String col, FromDoc<T> from, {List<T> builtIn = const []}) => StreamProvider<List<T>>((ref) {
   final hid = ref.watch(householdIdProvider);
   final user = ref.watch(authProvider).value;
-  if (hid == null || user == null) return Stream.value(<T>[]);
-  return ref.watch(repoProvider).watch(hid, col, from);
+  if (hid == null || user == null) return Stream.value(<T>[...builtIn]);
+  final docs = ref.watch(repoProvider).watch(hid, col, from);
+  return builtIn.isEmpty ? docs : docs.map((l) => [...builtIn, ...l]);
 });
 
 final petsProvider = _collection(Col.pets, Pet.fromDoc);
 final membersProvider = _collection(Col.members, Member.fromDoc);
-final foodsProvider = _collection(Col.foods, Food.fromDoc);
+/// Includes the built-in wet and dry (unspecified).
+final foodsProvider = _collection(Col.foods, Food.fromDoc, builtIn: genericFoods);
 final mealsProvider = _collection(Col.meals, Meal.fromDoc);
 final healthProvider = _collection(Col.health, HealthEvent.fromDoc);
 final presenceProvider = _collection(Col.presence, PresenceEvent.fromDoc);
@@ -314,10 +316,16 @@ class Store {
     return visits.firstOrNull?.stationId ?? bowlIdFor(petId);
   }
 
+  /// The food for Dry or Wet tapped without picking one: the pet's usual food at its own
+  /// bowl, the last one served at a shared station, else the unspecified one.
   String? _foodFor(String stationId, FoodType t) {
+    final generic = genericFoodFor(t);
+    final shared = _list(stationsProvider).any((s) => s.id == stationId);
+    final owner = _list(petsProvider).where((p) => p.id == petOfBowl(stationId)).firstOrNull;
+    if (!shared && owner != null && generic != null) return owner.usualFoodFor(t) ?? generic;
     final fills = _list(stationFeedingsProvider).where((f) => f.foodId != null && f.foodType == t.key).toList()
       ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
-    return fills.where((f) => f.stationId == stationId).firstOrNull?.foodId ?? fills.firstOrNull?.foodId;
+    return fills.where((f) => f.stationId == stationId).firstOrNull?.foodId ?? generic ?? fills.firstOrNull?.foodId;
   }
 
   /// Food put down (or topped off) at a bowl, with the pets who ate. Uses the food last

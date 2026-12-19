@@ -104,6 +104,28 @@ void main() {
     expect(dayReport(d, DateTime(2026, 12, 12), full: true), contains('🧹 Picked up wet: ¼ not eaten'));
   });
 
+  test('food put down without picking one: brand not recorded, and not in likes', () {
+    final lilBit = Pet(id: 'l', name: "Lil' Bit", usualDryFoodId: 'kibble');
+    expect(Pet.fromDoc('l', lilBit.toMap()).usualFoodFor(FoodType.dry), 'kibble');
+    expect(lilBit.usualFoodFor(FoodType.wet), isNull);
+    expect(lilBit.copyWith(usualFoods: (null, 'tuna')).usualDryFoodId, isNull);
+    final bowl = bowlIdFor('l');
+    final d = ReportData(
+      pets: [lilBit],
+      foods: genericFoods,
+      health: const [],
+      meds: const [],
+      presence: const [],
+      walks: const [],
+      stations: const [],
+      fills: [StationFeeding(stationId: bowl, feedingId: 'a', foodId: genericWetFoodId, foodType: 'WET', timestamp: ms(12, 6, 30))],
+      members: const [],
+      visits: [StationVisit(stationId: bowl, feedingId: 'a', petId: 'l', liked: true, timestamp: ms(12, 6, 30))],
+    );
+    expect(dayReport(d, DateTime(2026, 12, 12), full: true), contains('🍽️ Fed wet, brand not recorded'));
+    expect(foodScores('l', stationMealsFor('l', d.visits, d.fills, const []), genericFoods), isEmpty);
+  });
+
   test('water is its own line, not a meal, and picking up food leaves it down', () {
     final lilBit = Pet(id: 'l', name: "Lil' Bit");
     final bowl = bowlIdFor('l');

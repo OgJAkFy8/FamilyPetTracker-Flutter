@@ -23,6 +23,7 @@ class _PetEditScreenState extends ConsumerState<PetEditScreen> {
   bool outdoor = false;
   bool? walks;
   bool shared = false;
+  String? usualDry, usualWet;
   Pet? existing;
 
   @override
@@ -37,6 +38,8 @@ class _PetEditScreenState extends ConsumerState<PetEditScreen> {
       photoPath = p.photoPath;
       outdoor = p.outdoor;
       walks = p.walks;
+      usualDry = p.usualDryFoodId;
+      usualWet = p.usualWetFoodId;
       shared = isShared(p, ref.read(stationsProvider).value ?? const []);
     }
   }
@@ -132,6 +135,10 @@ class _PetEditScreenState extends ConsumerState<PetEditScreen> {
             onChanged: (v) => setState(() => shared = v),
           ),
           const SizedBox(height: 8),
+          _usualFood('Usual dry food', FoodType.dry, usualDry, (v) => setState(() => usualDry = v)),
+          const SizedBox(height: 12),
+          _usualFood('Usual wet food', FoodType.wet, usualWet, (v) => setState(() => usualWet = v)),
+          const SizedBox(height: 16),
           TextField(
             controller: notes,
             minLines: 2,
@@ -164,6 +171,7 @@ class _PetEditScreenState extends ConsumerState<PetEditScreen> {
                         clearPhoto: photoPath == null,
                         outdoor: outdoor,
                         walks: walks ?? species == 'Dog',
+                        usualFoods: (usualDry, usualWet),
                       ),
                     );
                     Navigator.pop(context);
@@ -172,6 +180,27 @@ class _PetEditScreenState extends ConsumerState<PetEditScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  /// Logged when Dry or Wet is tapped without picking a food. None: "unspecified".
+  Widget _usualFood(String label, FoodType type, String? value, ValueChanged<String?> onChanged) {
+    final foods = ref.list(foodsProvider).where((f) => !isGenericFood(f.id)).toList()
+      ..sort((a, b) => '${a.brand} ${a.name}'.toLowerCase().compareTo('${b.brand} ${b.name}'.toLowerCase()));
+    return DropdownButtonFormField<String?>(
+      initialValue: foods.any((f) => f.id == value) ? value : null,
+      isExpanded: true,
+      decoration: InputDecoration(
+        labelText: label,
+        helperText: 'Used when ${type.label} is tapped without scanning or picking a food.',
+        border: const OutlineInputBorder(),
+      ),
+      items: [
+        DropdownMenuItem(value: null, child: Text('None (${type.label.toLowerCase()}, brand not recorded)')),
+        for (final f in foods)
+          DropdownMenuItem(value: f.id, child: Text([f.brand, f.name, f.flavor].where((s) => s.isNotEmpty).join(' '), overflow: TextOverflow.ellipsis)),
+      ],
+      onChanged: onChanged,
     );
   }
 }

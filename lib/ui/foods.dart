@@ -122,7 +122,9 @@ class FoodsScreen extends ConsumerWidget {
   const FoodsScreen({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final foods = ref.list(foodsProvider)..sort((a, b) => '${a.brand} ${a.name}'.toLowerCase().compareTo('${b.brand} ${b.name}'.toLowerCase()));
+    // The built-in unspecified foods aren't listed: they can't be edited, deleted or downloaded.
+    final foods = ref.list(foodsProvider).where((f) => !isGenericFood(f.id)).toList()
+      ..sort((a, b) => '${a.brand} ${a.name}'.toLowerCase().compareTo('${b.brand} ${b.name}'.toLowerCase()));
     return Scaffold(
       appBar: AppBar(
         title: const Text('Foods'),
@@ -233,7 +235,7 @@ Future<void> importFoodsCsv(BuildContext context, WidgetRef ref) async {
     controller.dispose();
   }
   if (text == null || !context.mounted) return;
-  final result = foodsFromCsv(text, ref.read(foodsProvider).value ?? const <Food>[]);
+  final result = foodsFromCsv(text, (ref.read(foodsProvider).value ?? const <Food>[]).where((f) => !isGenericFood(f.id)).toList());
   if (result.all.isEmpty) {
     showMessage(context, 'No foods found. The first column (or one headed "name") needs the food name.');
     return;

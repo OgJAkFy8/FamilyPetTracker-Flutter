@@ -50,8 +50,12 @@ String dayReport(ReportData d, DateTime day, {String? petId, bool full = false, 
   String foodsOf(List<StationFeeding> g) {
     final names = [
       for (final m in g)
-        if (foods[m.foodId] case final f?) '${f.name}${f.flavor.isNotEmpty ? ', ${f.flavor}' : ''}',
+        if (isGenericFood(m.foodId))
+          'brand not recorded'
+        else if (foods[m.foodId] case final f?)
+          '${f.name}${f.flavor.isNotEmpty ? ', ${f.flavor}' : ''}',
     ];
+    if (names.isNotEmpty && names.every((n) => n == 'brand not recorded')) return ', brand not recorded';
     return names.isEmpty ? '' : ' (${names.join(' + ')})';
   }
 

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pettracker/data/insights.dart';
 import 'package:pettracker/data/models.dart';
 import 'package:pettracker/data/report.dart';
 
@@ -101,5 +102,33 @@ void main() {
       ),
     );
     expect(dayReport(d, DateTime(2026, 12, 12), full: true), contains('🧹 Picked up wet: ¼ not eaten'));
+  });
+
+  test('water is its own line, not a meal, and picking up food leaves it down', () {
+    final lilBit = Pet(id: 'l', name: "Lil' Bit");
+    final bowl = bowlIdFor('l');
+    final fills = [
+      StationFeeding(stationId: bowl, feedingId: 'w1', foodType: 'WATER', timestamp: ms(12, 7)),
+      StationFeeding(stationId: bowl, feedingId: 'w2', foodType: 'WATER', topOff: true, timestamp: ms(12, 15)),
+      StationFeeding(stationId: bowl, feedingId: 'f', foodType: 'WET', timestamp: ms(12, 7)),
+      StationFeeding(stationId: bowl, feedingId: 'u', foodType: StationFeeding.cleared, clears: 'WET', timestamp: ms(12, 19)),
+    ];
+    final d = ReportData(
+      pets: [lilBit],
+      foods: const [],
+      health: const [],
+      meds: const [],
+      presence: const [],
+      walks: const [],
+      stations: const [],
+      fills: fills,
+      members: const [],
+      visits: [StationVisit(stationId: bowl, feedingId: 'f', petId: 'l', timestamp: ms(12, 7))],
+    );
+    final r = dayReport(d, DateTime(2026, 12, 12));
+    expect(r, contains("LIL' BIT\n🍽️ Fed wet 7:00 AM\n🚰 Fresh water 7:00 AM, topped off 3:00 PM\n🧹 Picked up wet 7:00 PM: amount unknown"));
+    expect(feedingsOf(fills, d.visits).length, 1, reason: 'water is not a meal');
+    expect(stationBowls(fills, bowl, ms(12, 20)).keys, [FoodType.water], reason: 'still down after the wet was picked up');
+    expect(fedLabel(['WATER']), 'Fresh water');
   });
 }

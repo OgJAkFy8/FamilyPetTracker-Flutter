@@ -143,7 +143,13 @@ class ChoreBook {
                 .where((f) => f.isCleared && (c.stationId != null ? station(f.stationId) : (c.petId == null || f.stationId == bowlIdFor(c.petId!))))
                 .map((f) => (f.timestamp, f.memberId)),
           );
+        // Fresh or topped-off water at the bowl (and Water taps logged before water bowls).
         case ChoreKind.water:
+          hits.addAll(
+            stationFeedings
+                .where((f) => f.isWater && !f.isCleared && (c.stationId != null ? station(f.stationId) : (c.petId == null || f.stationId == bowlIdFor(c.petId!))))
+                .map((f) => (f.timestamp, f.memberId)),
+          );
           hits.addAll(health.where((h) => h.type == HealthType.water.key && pet(h.petId)).map((h) => (h.timestamp, h.memberId)));
         case ChoreKind.litter:
           hits.addAll(health.where((h) => h.type == HealthType.litter.key && pet(h.petId)).map((h) => (h.timestamp, h.memberId)));

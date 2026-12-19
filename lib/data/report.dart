@@ -70,6 +70,12 @@ String dayReport(ReportData d, DateTime day, {String? petId, bool full = false})
       final presence = newest(d.presence.where((p) => p.petId == pet.id && inDay(p.timestamp)), (p) => p.timestamp);
       final walk = newest(d.walks.where((w) => w.petId == pet.id && inDay(w.timestamp)), (w) => w.timestamp);
       // "Fed wet 6:30 AM, topped off dry 2:10 PM"; at a station, "Put down wet and dry at Porch 7:05 AM".
+      // "Fresh water 7:00 AM, topped off 3:00 PM" at the pet's own bowl.
+      final water = [
+        for (final w in d.fills.where((f) => f.stationId == own && f.isWater && !f.isCleared && inDay(f.timestamp)).toList()
+          ..sort((a, b) => a.timestamp.compareTo(b.timestamp)))
+          '${w.topOff ? 'topped off' : 'fresh water'} ${when(w.timestamp)}',
+      ].join(', ').capitalizedFirst;
       final fed = [
         for (final f in feedingsFor(pet.id, allFeedings).where((f) => inDay(f.time)).toList().reversed)
           f.stationId == own
@@ -93,6 +99,7 @@ String dayReport(ReportData d, DateTime day, {String? petId, bool full = false})
       final meds = d.meds.where((m) => m.petId == pet.id && inDay(m.timestamp)).toList()..sort((a, b) => a.timestamp.compareTo(b.timestamp));
       final lines = [
         if (fed.isNotEmpty) '🍽️ $fed',
+        if (water.isNotEmpty) '$waterEmoji $water',
         for (final p in pickups) '🧹 $p',
         if (presence != null) presence.arrived ? '🏠 Arrived ${when(presence.timestamp)}' : '🌳 Left ${when(presence.timestamp)}',
         if (walk != null) '🦮 Walked ${when(walk.timestamp + walk.minutes * 60000)}',
@@ -119,7 +126,7 @@ String dayReport(ReportData d, DateTime day, {String? petId, bool full = false})
         final sortedGroups = groups.values.toList()..sort((a, b) => a.first.timestamp.compareTo(b.first.timestamp));
         final food = [
           for (final g in sortedGroups.where((g) => !g.first.isCleared))
-            '${g.first.topOff ? '➕' : '🍽️'} ${fedLabel(g.map((f) => f.foodType), topOff: g.first.topOff)} ${when(g.first.timestamp)}',
+            '${g.first.isWater ? waterEmoji : (g.first.topOff ? '➕' : '🍽️')} ${fedLabel(g.map((f) => f.foodType), topOff: g.first.topOff)} ${when(g.first.timestamp)}',
         ];
         final pickups = [for (final g in sortedGroups.where((g) => g.first.isCleared)) when(g.first.timestamp)];
         final seen = <String>[];
@@ -155,6 +162,9 @@ String dayReport(ReportData d, DateTime day, {String? petId, bool full = false})
     }
     for (final (t, l) in replacedLines(d.fills, bowlIdFor(pet.id)).where((e) => inDay(e.$1))) {
       lines.add((t, '🧹 $l'));
+    }
+    for (final w in d.fills.where((f) => f.stationId == bowlIdFor(pet.id) && f.isWater && !f.isCleared && inDay(f.timestamp))) {
+      lines.add((w.timestamp, '$waterEmoji ${fedLabel([w.foodType], topOff: w.topOff)}'));
     }
     final counts = <HealthType, int>{};
     for (final h in d.health.where((h) => h.petId == pet.id && inDay(h.timestamp))) {
@@ -207,7 +217,9 @@ String dayReport(ReportData d, DateTime day, {String? petId, bool full = false})
       } else {
         lines.add((
           g.first.timestamp,
-          '🥣 $name: filled ${g.map((f) => '${FoodType.from(f.foodType).label.toLowerCase()}${f.quartersEaten >= 0 ? ' (${eatenLabel(f.quartersEaten)})' : ''}').join(' + ')}',
+          g.first.isWater
+              ? '$waterEmoji $name: ${fedLabel([g.first.foodType], topOff: g.first.topOff).toLowerCase()}'
+              : '🥣 $name: filled ${g.map((f) => '${FoodType.from(f.foodType).label.toLowerCase()}${f.quartersEaten >= 0 ? ' (${eatenLabel(f.quartersEaten)})' : ''}').join(' + ')}',
         ));
       }
     }
@@ -237,3 +249,7 @@ int _reportOrder(HealthType t) => switch (t) {
   HealthType.pee => 2,
   _ => 3 + t.index,
 };
+
+extension on String {
+  String get capitalizedFirst => isEmpty ? this : this[0].toUpperCase() + substring(1);
+}

@@ -1,5 +1,6 @@
 // Phone alerts worked out from the household's data, not set by hand in the calendar:
-// the evening pick-up of outdoor bowls, and an indoor dry bowl that's been down too long.
+// the evening pick-up of outdoor bowls, an indoor dry bowl that's been down too long,
+// and water that needs refreshing.
 
 import 'insights.dart';
 import 'models.dart';
@@ -51,6 +52,7 @@ List<CareAlert> careAlerts({
   required bool foodDownOutside,
   required List<Pet> pets,
   required List<StationFeeding> fills,
+  List<Station> stations = const [],
   int days = 7,
 }) {
   final alerts = <CareAlert>[];
@@ -77,6 +79,16 @@ List<CareAlert> careAlerts({
           ? CareAlert(at, '💊 Pick up ${pet.name}\'s medicated dry', 'It has been down since yesterday.')
           : CareAlert(at, '🥣 Time to replace ${pet.name}\'s dry', 'It has been down for three days.'),
     );
+  }
+  // Water, at every bowl that has some down: a day after it was freshened.
+  for (final b in allBowls(pets, stations)) {
+    final water = stationBowls(fills, b.id, now)[FoodType.water];
+    if (water == null) continue;
+    final at = water.first.timestamp + waterLimit;
+    if (at <= now) continue;
+    final owner = pets.where((p) => p.id == petOfBowl(b.id)).firstOrNull;
+    final whose = owner != null && !stations.any((s) => s.id == b.id) ? "${owner.name}'s water" : 'the water at ${b.name}';
+    alerts.add(CareAlert(at, '$waterEmoji Time to freshen $whose', 'It has been down for a day.'));
   }
   return alerts..sort((a, b) => a.at.compareTo(b.at));
 }

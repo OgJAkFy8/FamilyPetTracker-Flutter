@@ -49,8 +49,8 @@ class QuickActions extends ConsumerWidget {
     final poop = b('💩', 'Poop', () => health(HealthType.poop));
     final vomit = b('🤢', 'Vomit', () => health(HealthType.vomit));
     final hairball = b('🧶', 'Hairball', () => health(HealthType.hairball));
-    // Care, not symptoms: fresh water and a scooped litter box (these check off chores).
-    final water = b('💧', 'Water', () => health(HealthType.water));
+    // Care, not symptoms: the water bowl (like food) and a scooped litter box (these check off chores).
+    final water = b(waterEmoji, 'Water', () => showWater(context, ref, petId: pet.id));
     final litter = b('🪣', 'Litter', () => health(HealthType.litter));
     final meds = b('💊', 'Meds', () => showMedSheet(context, ref, pet));
     final walk = b('🦮', 'Walk', () => open(WalkScreen(petId: pet.id)));

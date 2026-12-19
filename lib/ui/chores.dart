@@ -189,9 +189,12 @@ Future<void> doChore(BuildContext context, WidgetRef ref, ChoreDay cd) async {
       return;
     case ChoreKind.meds when pet != null:
       return showMedSheet(context, ref, pet);
-    case ChoreKind.water when pet != null:
+    case ChoreKind.water when station != null:
+      return showWater(context, ref, stationId: station.id);
+    case ChoreKind.water:
+      return showWater(context, ref, petId: pet?.id);
     case ChoreKind.litter when pet != null:
-      final t = c.kind == ChoreKind.water.key ? HealthType.water : HealthType.litter;
+      final t = HealthType.litter;
       final e = HealthEvent(petId: pet.id, type: t.key, memberId: me);
       store.logHealth([e], const []);
       showLogged(context, ref, '${t.emoji} ${t.label}', Col.health, [e]);
@@ -658,7 +661,7 @@ class _ChoreEditScreenState extends ConsumerState<ChoreEditScreen> {
 String _howItChecksOff(ChoreKind k) => switch (k) {
   ChoreKind.feed => 'Checked off when the pet gets a meal logged, or the station gets food put down.',
   ChoreKind.pickUp => 'Checked off when the bowls are picked up.',
-  ChoreKind.water => 'Checked off when Water is logged.',
+  ChoreKind.water => 'Checked off when fresh water is put down or topped off.',
   ChoreKind.litter => 'Checked off when Litter is logged.',
   ChoreKind.walk => 'Checked off when a walk is logged.',
   ChoreKind.meds => 'Checked off when the meds are logged.',

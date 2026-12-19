@@ -90,10 +90,16 @@ class Food implements Record {
   String get description => [name, if (flavor.isNotEmpty) flavor, if (size.isNotEmpty) size].join(' · ');
 }
 
+/// Water is a faucet; the blue drop is gone (pee is a yellow drop).
+const waterEmoji = '🚰';
+
 enum FoodType {
   dry('DRY', 'Dry'),
   wet('WET', 'Wet'),
-  treat('TREAT', 'Treat');
+  treat('TREAT', 'Treat'),
+
+  /// A water bowl: put down, topped off and picked up like food, but not a meal.
+  water('WATER', 'Water');
 
   const FoodType(this.key, this.label);
   final String key, label;
@@ -104,6 +110,7 @@ enum FoodType {
 /// "Topped off dry". Which food it was is a detail.
 String fedLabel(Iterable<String> foodTypes, {bool topOff = false}) {
   final types = foodTypes.map((k) => FoodType.from(k)).toSet();
+  if (types.length == 1 && types.single == FoodType.water) return topOff ? 'Topped off water' : 'Fresh water';
   final names = [
     for (final t in const [FoodType.wet, FoodType.dry, FoodType.treat])
       if (types.contains(t)) t.label.toLowerCase(),
@@ -216,7 +223,7 @@ enum HealthType {
   hairball('HAIRBALL', 'Hairball', '🧶'),
   other('OTHER', 'Other', '📝'),
   // Care given rather than something that happened to the pet: not on the health form.
-  water('WATER', 'Water', '💧', care: true),
+  water('WATER', 'Water', waterEmoji, care: true),
   litter('LITTER', 'Litter', '🪣', care: true);
 
   const HealthType(this.key, this.label, this.emoji, {this.care = false});
@@ -480,6 +487,9 @@ class StationFeeding implements Record {
     clears: clears,
   );
   StationFeeding withQuarters(int q) => copyWith(quartersEaten: q);
+
+  /// Water put down, topped off or picked up.
+  bool get isWater => foodType == FoodType.water.key || (isCleared && clears == FoodType.water.key);
 }
 
 /// Every pet has a bowl of its own, with this id. Its history lives there whether or
@@ -663,7 +673,7 @@ class Col {
 enum ChoreKind {
   feed('FEED', 'Feed', '🍽️', 2),
   pickUp('PICKUP', 'Pick up bowls', '🥣', 2),
-  water('WATER', 'Water', '💧', 1),
+  water('WATER', 'Water', waterEmoji, 1),
   litter('LITTER', 'Litter box', '🪣', 3),
   walk('WALK', 'Walk', '🦮', 5),
   meds('MEDS', 'Meds', '💊', 2),

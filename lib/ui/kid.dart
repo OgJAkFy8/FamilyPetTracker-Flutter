@@ -25,10 +25,12 @@ import 'widgets.dart';
 /// Bright colors, rounder shapes and bigger text.
 ThemeData kidTheme(Brightness b) {
   final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFFFF8A00), brightness: b, dynamicSchemeVariant: DynamicSchemeVariant.vibrant);
-  // The sizes live in the text geometry; the theme adds colors and the font.
+  // Bigger text, colored for the phone's light or dark setting. (The bare text geometry
+  // has no colors, which left names white on a light background.)
+  final base = ThemeData(colorScheme: scheme);
   return ThemeData(
     colorScheme: scheme,
-    textTheme: Typography.englishLike2021.apply(fontSizeFactor: 1.15),
+    textTheme: Typography.englishLike2021.merge(base.textTheme).apply(fontSizeFactor: 1.15, bodyColor: scheme.onSurface, displayColor: scheme.onSurface),
     cardTheme: const CardThemeData(shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(24)))),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(

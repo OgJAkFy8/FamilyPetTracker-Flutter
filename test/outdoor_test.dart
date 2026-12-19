@@ -72,4 +72,13 @@ void main() {
     expect(fedLabel(['DRY']), 'Fed dry');
     expect(fedLabel(['DRY'], topOff: true), 'Topped off dry');
   });
+
+  test('water: a reminder to freshen it a day after it went down', () {
+    final lilBit = Pet(id: 'l', name: "Lil' Bit");
+    final fills = [StationFeeding(stationId: bowlIdFor('l'), feedingId: 'w', foodType: 'WATER', timestamp: ms(8))];
+    final alerts = careAlerts(now: ms(12), pickup: const PickupSettings(on: false), hasStations: false, foodDownOutside: false, pets: [lilBit], fills: fills);
+    expect(alerts.single.at, ms(8, 0, 13));
+    expect(alerts.single.title, "🚰 Time to freshen Lil' Bit's water");
+    expect(waterLine(bowlIdFor('l'), fills, ms(12), (t) => '8:00 AM'), '🚰 Water since 8:00 AM');
+  });
 }

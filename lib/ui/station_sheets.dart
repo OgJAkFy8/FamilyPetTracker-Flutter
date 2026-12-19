@@ -88,7 +88,8 @@ Future<void> showPutDown(BuildContext context, WidgetRef ref, {String? stationId
     builder: (c) => StatefulBuilder(
       builder: (c, setLocal) {
         final st = bowls.where((s) => s.id == bowl).firstOrNull;
-        final down = stationBowls(ref.read(stationFeedingsProvider).value ?? const [], bowl, when ?? nowMs());
+        // Food only: water has its own button.
+        final down = stationBowls(ref.read(stationFeedingsProvider).value ?? const [], bowl, when ?? nowMs())..remove(FoodType.water);
         final private = isPrivateBowl(bowl, stations);
         return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -321,7 +322,8 @@ Future<void> showPickUp(BuildContext context, WidgetRef ref, {String? petId, Lis
       builder: (c, setLocal) {
         final at = when ?? nowMs();
         final fills = ref.read(stationFeedingsProvider).value ?? const <StationFeeding>[];
-        final down = [for (final st in bowls) (st, stationBowls(fills, st.id, at))].where((e) => e.$2.isNotEmpty).toList();
+        // Food only: water is picked up from its own button.
+        final down = [for (final st in bowls) (st, stationBowls(fills, st.id, at)..remove(FoodType.water))].where((e) => e.$2.isNotEmpty).toList();
         final any = down.any((e) => e.$2.keys.any((t) => isTicked(e.$1.id, t)));
         return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -412,11 +414,78 @@ Future<void> showPickUp(BuildContext context, WidgetRef ref, {String? petId, Lis
   final fills = ref.read(stationFeedingsProvider).value ?? const <StationFeeding>[];
   final markers = <StationFeeding>[];
   for (final st in bowls) {
-    final types = stationBowls(fills, st.id, at).keys.where((t) => isTicked(st.id, t)).toSet();
+    final types = stationBowls(fills, st.id, at).keys.where((t) => t != FoodType.water && isTicked(st.id, t)).toSet();
     if (types.isNotEmpty) markers.addAll(store.pickUp(st.id, time: at, eaten: eaten[st.id] ?? const {}, only: types));
   }
   if (markers.isEmpty) return;
   showLogged(context, ref, '🧹 Picked up', Col.stationFeedings, markers);
+}
+
+/// Water bowls work like food: fresh water, topped off, or picked up, at a pet's own
+/// bowl or a station. There's a reminder to freshen it a day after it went down.
+Future<void> showWater(BuildContext context, WidgetRef ref, {String? stationId, String? petId}) async {
+  final store = ref.read(storeProvider);
+  final pets = ref.read(petsProvider).value ?? const <Pet>[];
+  final stations = ref.read(stationsProvider).value ?? const <Station>[];
+  final bowls = stationId != null ? allBowls(pets, stations).where((s) => s.id == stationId).toList() : bowlChoices(pets, stations, petId);
+  if (bowls.isEmpty) {
+    showMessage(context, 'Add a pet or a feeding station in Settings first.');
+    return;
+  }
+  final fills = ref.read(stationFeedingsProvider).value ?? const <StationFeeding>[];
+  // Default: wherever water was last put down for this pet, else its own bowl.
+  final ids = {for (final b in bowls) b.id};
+  final watered = fills.where((f) => f.isWater && !f.isCleared && ids.contains(f.stationId)).toList()..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+  final lastWater = watered.firstOrNull?.stationId;
+  var bowl = stationId ?? lastWater ?? bowls.first.id;
+  int? when;
+  ScaffoldMessenger.of(context).hideCurrentSnackBar();
+  final choice = await showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (c) => StatefulBuilder(
+      builder: (c, setLocal) {
+        final water = stationBowls(ref.read(stationFeedingsProvider).value ?? const [], bowl, when ?? nowMs())[FoodType.water];
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
+            children: [
+              Text('$waterEmoji Water', style: Theme.of(c).textTheme.titleLarge),
+              if (bowls.length > 1) _bowlChips(bowls, bowl, (id) => setLocal(() => bowl = id)),
+              Align(alignment: Alignment.centerLeft, child: DateTimeField(value: when, onChanged: (v) => setLocal(() => when = v))),
+              Text(
+                water == null ? 'No water is down here.' : 'Down since ${formatDateTime(water.first.timestamp)}${water.length > 1 ? ', topped off ${formatTime(water.last.timestamp)}' : ''}',
+                style: Theme.of(c).textTheme.bodySmall,
+              ),
+              FilledButton(onPressed: () => Navigator.pop(c, 'fresh'), child: const Text('$waterEmoji  Fresh water')),
+              if (water != null) ...[
+                OutlinedButton(onPressed: () => Navigator.pop(c, 'top'), child: const Text('➕  Topped off')),
+                OutlinedButton(onPressed: () => Navigator.pop(c, 'up'), child: const Text('🧹  Picked up')),
+              ],
+            ],
+          ),
+        );
+      },
+    ),
+  );
+  if (choice == null || !context.mounted) return;
+  final name = isPrivateBowl(bowl, stations) ? '' : ' at ${_bowlName(bowl, bowls)}';
+  if (choice == 'up') {
+    final markers = store.pickUp(bowl, time: when, only: {FoodType.water});
+    if (markers.isEmpty) return;
+    _undoNote(context, '🧹 Picked up water$name ${formatTime(markers.first.timestamp)}', () => store.undo(Col.stationFeedings, markers.map((m) => m.id)));
+    return;
+  }
+  final (saved, _, _) = store.putDown(bowl, [FoodType.water], topOff: choice == 'top', at: when);
+  _undoNote(
+    context,
+    '$waterEmoji ${fedLabel([FoodType.water.key], topOff: choice == 'top')}$name ${formatTime(saved.first.timestamp)}',
+    () => store.undo(Col.stationFeedings, saved.map((f) => f.id)),
+  );
 }
 
 extension on String {

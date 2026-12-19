@@ -212,6 +212,7 @@ class StationScreen extends ConsumerWidget {
             icon: const Icon(Icons.cleaning_services_outlined),
             label: const Text('Picked up the bowls'),
           ),
+          OutlinedButton(onPressed: () => showWater(context, ref, stationId: stationId), child: const Text('$waterEmoji  Water')),
           TextButton(
             onPressed: () => open(StationFillScreen(stationId: stationId)),
             child: const Text('Fill with food details'),
@@ -275,8 +276,10 @@ class StationScreen extends ConsumerWidget {
                       ),
                       for (final f in fill)
                         Text(
-                          '${FoodType.from(f.foodType).label}: ${foodNames[f.foodId] ?? 'Food'}'
-                          '${f.quartersEaten == notChecked ? '' : ' · ${quartersLabel(f.quartersEaten)} eaten'}',
+                          f.isWater
+                              ? '$waterEmoji Water'
+                              : '${FoodType.from(f.foodType).label}: ${foodNames[f.foodId] ?? 'Food'}'
+                                    '${f.quartersEaten == notChecked ? '' : ' · ${quartersLabel(f.quartersEaten)} eaten'}',
                         ),
                       if (fill.first.notes.isNotEmpty) Text(fill.first.notes, style: Theme.of(context).textTheme.bodySmall),
                       Builder(

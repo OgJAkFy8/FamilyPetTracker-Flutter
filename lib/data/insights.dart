@@ -70,7 +70,8 @@ class Feeding {
 /// Every feeding (fills grouped by bowl and feeding id, pick-ups left out), newest first.
 List<Feeding> feedingsOf(Iterable<StationFeeding> fills, Iterable<StationVisit> visits) {
   final groups = <String, List<StationFeeding>>{};
-  for (final f in fills.where((f) => !f.isCleared)) {
+  // Water isn't a meal.
+  for (final f in fills.where((f) => !f.isCleared && !f.isWater)) {
     groups.putIfAbsent('${f.stationId}|${f.feedingId}', () => []).add(f);
   }
   final eaters = <String, List<StationVisit>>{};
@@ -286,17 +287,19 @@ bool alreadyHere(Iterable<PresenceEvent> events, int feedTime) {
 String pickupLabel(Iterable<StationFeeding> fills, StationFeeding marker) {
   final before = stationBowls(fills, marker.stationId, marker.timestamp - 1);
   final types = [
-    for (final t in const [FoodType.wet, FoodType.dry, FoodType.treat])
+    for (final t in const [FoodType.wet, FoodType.dry, FoodType.treat, FoodType.water])
       if (before.containsKey(t) && marker.clearsType(t)) t,
   ];
   if (types.isEmpty) return 'Picked up';
-  final what = fedLabel(types.map((t) => t.key)).replaceFirst('Fed ', '');
+  final names = [for (final t in types) t.label.toLowerCase()];
+  final what = names.length == 1 ? names.single : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
   final amounts = [
     for (final t in types)
-      if (before[t]!.first.quartersEaten >= 0) '${types.length > 1 ? '${t.label.toLowerCase()} ' : ''}${leftLabel(before[t]!.first.quartersEaten)}',
+      if (t != FoodType.water && before[t]!.first.quartersEaten >= 0) '${types.length > 1 ? '${t.label.toLowerCase()} ' : ''}${leftLabel(before[t]!.first.quartersEaten)}',
   ];
   // Stations don't track amounts, so say nothing rather than "unknown".
-  if (amounts.isEmpty && petOfBowl(marker.stationId) == null) return 'Picked up $what';
+  // Water has no amount; nor do stations.
+  if (amounts.isEmpty && (petOfBowl(marker.stationId) == null || types.every((t) => t == FoodType.water))) return 'Picked up $what';
   return 'Picked up $what: ${amounts.isEmpty ? 'amount unknown' : amounts.join(', ')}';
 }
 
@@ -310,4 +313,15 @@ List<(int, String)> replacedLines(Iterable<StationFeeding> fills, String bowlId)
       if (stationBowls(mine, bowlId, n.timestamp - 1)[FoodType.from(n.foodType)]?.first case final old? when old.quartersEaten >= 0)
         (n.timestamp, 'Picked up ${FoodType.from(n.foodType).label.toLowerCase()}: ${leftLabel(old.quartersEaten)}'),
   ]..sort((a, b) => a.$1.compareTo(b.$1));
+}
+
+/// A water bowl should be refreshed after a day.
+const waterLimit = 24 * 3600 * 1000;
+
+/// "🚰 Water since 7:00 AM" (and when it was last topped off) for a bowl, or null if
+/// no water is down.
+String? waterLine(String bowlId, List<StationFeeding> fills, int now, String Function(int) time) {
+  final bowl = stationBowls(fills, bowlId, now)[FoodType.water];
+  if (bowl == null) return null;
+  return '$waterEmoji Water since ${time(bowl.first.timestamp)}${bowl.length > 1 ? ', topped off ${time(bowl.last.timestamp)}' : ''}';
 }

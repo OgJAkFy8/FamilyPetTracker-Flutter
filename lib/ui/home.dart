@@ -81,6 +81,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     for (final m in fills.where((f) => f.isCleared && f.timestamp >= startOfToday)) {
       activity.add((m.timestamp, '${where(m.stationId)}: 🧹 ${pickupLabel(fills, m).toLowerCase()}', names[m.memberId]));
     }
+    for (final w in fills.where((f) => f.isWater && !f.isCleared && f.timestamp >= startOfToday)) {
+      activity.add((w.timestamp, '${where(w.stationId)}: $waterEmoji ${fedLabel([w.foodType], topOff: w.topOff).toLowerCase()}', names[w.memberId]));
+    }
     for (final h in health.where((h) => h.timestamp >= startOfToday)) {
       final t = HealthType.from(h.type);
       activity.add((h.timestamp, '${petNames[h.petId] ?? '?'}: ${t.emoji} ${t.label.toLowerCase()}${h.count > 1 ? ' ×${h.count}' : ''}', names[h.memberId]));
@@ -129,6 +132,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     pet,
                     ate: lastAte(pet, fills, visits, bowls),
                     dryLine: dryBowlLine(pet, fills, now),
+                    waterLine: waterLine(bowlIdFor(pet.id), fills, now, (t) => clockTime(t, now)),
                     lastPresence: newest(presence.where((p) => p.petId == pet.id), (p) => p.timestamp),
                     lastWalk: newest(walks.where((w) => w.petId == pet.id), (w) => w.timestamp),
                     healthToday: health.where((h) => h.petId == pet.id && h.timestamp >= startOfToday).toList(),
@@ -202,6 +206,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     Pet pet, {
     LastAte? ate,
     String? dryLine,
+    String? waterLine,
     PresenceEvent? lastPresence,
     Walk? lastWalk,
     required List<HealthEvent> healthToday,
@@ -223,6 +228,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       lines: [
         lastAteLine(ate, names, (t) => clockTime(t, now)),
         ?dryLine,
+        ?waterLine,
         if (pet.outdoor) presenceLine(lastPresence, now),
         if (pet.walks) lastWalk == null ? '🦮 No walks logged yet' : '🦮 Walked ${clockTime(lastWalk.timestamp + lastWalk.minutes * 60000, now)}',
         if (sorted.isNotEmpty) 'Today: ${sorted.map((e) => '${e.key.emoji}×${e.value}').join('  ')}',

@@ -120,6 +120,7 @@ class _MainTabsState extends ConsumerState<MainTabs> {
         foodDownOutside: stations.any((s) => store.lastFill(s.id, now).isNotEmpty),
         pets: ref.read(petsProvider).value ?? const [],
         fills: ref.read(stationFeedingsProvider).value ?? const [],
+        stations: stations,
       ),
       choreAlerts(
         ref.read(choreBookProvider),

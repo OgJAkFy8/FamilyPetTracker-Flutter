@@ -297,9 +297,10 @@ class Store {
     return e;
   }
 
-  /// Everything in a bowl at [before], oldest first. Empty once picked up.
+  /// The food in a bowl at [before], oldest first (water is separate). Empty once
+  /// picked up.
   List<StationFeeding> lastFill(String stationId, int before) =>
-      stationBowls(_list(stationFeedingsProvider), stationId, before).values.expand((b) => b).toList()
+      stationBowls(_list(stationFeedingsProvider), stationId, before).entries.where((e) => e.key != FoodType.water).expand((e) => e.value).toList()
         ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
 
   /// The bowl a pet was last fed or seen at, to choose it again by default.

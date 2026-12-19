@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../data/insights.dart';
 import '../data/models.dart';
 import '../state.dart';
 import 'foods.dart';
@@ -84,6 +85,19 @@ class SettingsScreen extends ConsumerWidget {
           const SizedBox(height: 16),
           const SectionLabel('Evening pick-up reminder'),
           const PickupReminderSettings(),
+          const SizedBox(height: 16),
+          const SectionLabel('Water reminder'),
+          Consumer(
+            builder: (context, ref, _) {
+              final hours = ref.watch(waterHoursProvider);
+              return ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Remind me to clean the water'),
+                subtitle: Text(hours == 0 ? 'Off' : 'After ${waterAge(hours)} of the same water. Feeding asks about water once it is due.'),
+                trailing: CountStepper(value: hours, step: 6, onChanged: (v) => ref.read(waterHoursProvider.notifier).set(v.clamp(0, 72))),
+              );
+            },
+          ),
           const SizedBox(height: 16),
           if (!isHead)
             const Card(

@@ -315,13 +315,21 @@ List<(int, String)> replacedLines(Iterable<StationFeeding> fills, String bowlId)
   ]..sort((a, b) => a.$1.compareTo(b.$1));
 }
 
-/// A water bowl should be refreshed after a day.
-const waterLimit = 24 * 3600 * 1000;
+/// When the water at a bowl is due to be cleaned, [hours] after clean water went down
+/// (refills don't count), or null if no water is down or the reminder is off.
+int? waterDueAt(String bowlId, List<StationFeeding> fills, int now, int hours) {
+  final bowl = stationBowls(fills, bowlId, now)[FoodType.water];
+  if (bowl == null || hours <= 0) return null;
+  return bowl.first.timestamp + hours * 3600 * 1000;
+}
+
+/// "a day", "12 hours", "2 days".
+String waterAge(int hours) => hours == 24 ? 'a day' : hours % 24 == 0 ? '${hours ~/ 24} days' : '$hours hours';
 
 /// "🚰 Water since 7:00 AM" (and when it was last topped off) for a bowl, or null if
 /// no water is down.
 String? waterLine(String bowlId, List<StationFeeding> fills, int now, String Function(int) time) {
   final bowl = stationBowls(fills, bowlId, now)[FoodType.water];
   if (bowl == null) return null;
-  return '$waterEmoji Water since ${time(bowl.first.timestamp)}${bowl.length > 1 ? ', topped off ${time(bowl.last.timestamp)}' : ''}';
+  return '$waterEmoji Water since ${time(bowl.first.timestamp)}${bowl.length > 1 ? ', refilled ${time(bowl.last.timestamp)}' : ''}';
 }

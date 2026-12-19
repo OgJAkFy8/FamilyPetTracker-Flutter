@@ -110,7 +110,7 @@ enum FoodType {
 /// "Topped off dry". Which food it was is a detail.
 String fedLabel(Iterable<String> foodTypes, {bool topOff = false}) {
   final types = foodTypes.map((k) => FoodType.from(k)).toSet();
-  if (types.length == 1 && types.single == FoodType.water) return topOff ? 'Topped off water' : 'Fresh water';
+  if (types.length == 1 && types.single == FoodType.water) return topOff ? 'Refilled water' : 'Clean water';
   final names = [
     for (final t in const [FoodType.wet, FoodType.dry, FoodType.treat])
       if (types.contains(t)) t.label.toLowerCase(),

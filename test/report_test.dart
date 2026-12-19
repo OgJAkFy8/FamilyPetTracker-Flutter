@@ -126,10 +126,10 @@ void main() {
       visits: [StationVisit(stationId: bowl, feedingId: 'f', petId: 'l', timestamp: ms(12, 7))],
     );
     final r = dayReport(d, DateTime(2026, 12, 12));
-    expect(r, contains("LIL' BIT\n🍽️ Fed wet 7:00 AM\n🧹 Picked up wet 7:00 PM: amount unknown\n🚰 Fresh water 7:00 AM, topped off 3:00 PM"));
+    expect(r, contains("LIL' BIT\n🍽️ Fed wet 7:00 AM\n🧹 Picked up wet 7:00 PM: amount unknown\n🚰 Clean water 7:00 AM, refilled 3:00 PM"));
     expect(feedingsOf(fills, d.visits).length, 1, reason: 'water is not a meal');
     expect(stationBowls(fills, bowl, ms(12, 20)).keys, [FoodType.water], reason: 'still down after the wet was picked up');
-    expect(fedLabel(['WATER']), 'Fresh water');
+    expect(fedLabel(['WATER']), 'Clean water');
   });
 
   test('summary has walks and notes; the full log can be one list in time order', () {

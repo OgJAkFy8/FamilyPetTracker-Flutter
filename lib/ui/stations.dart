@@ -212,7 +212,10 @@ class StationScreen extends ConsumerWidget {
             icon: const Icon(Icons.cleaning_services_outlined),
             label: const Text('Picked up the bowls'),
           ),
-          OutlinedButton(onPressed: () => showWater(context, ref, stationId: stationId), child: const EmojiText('$waterEmoji  Water')),
+          OutlinedButton(
+            onPressed: () => showWater(context, ref, stationId: stationId),
+            child: const EmojiText('$waterEmoji  Water'),
+          ),
           TextButton(
             onPressed: () => open(StationFillScreen(stationId: stationId)),
             child: const Text('Fill with food details'),
@@ -352,6 +355,7 @@ class _StationFillScreenState extends ConsumerState<StationFillScreen> {
   final wet = ServingForm(FoodType.wet);
   final meds = <MedForm>[];
   bool dryMeds = false;
+  bool? water;
   final lastResults = <String, int>{};
   bool lastExpanded = true;
   bool prefilled = false;
@@ -523,7 +527,8 @@ class _StationFillScreenState extends ConsumerState<StationFillScreen> {
             controller: notes,
             decoration: const InputDecoration(labelText: 'Notes (optional)', border: OutlineInputBorder()),
           ),
-          const SizedBox(height: 16),
+          WaterTooCheckbox(bowl: bowl, at: when, value: water, onChanged: (v) => setState(() => water = v)),
+          const SizedBox(height: 8),
           FilledButton(
             onPressed: canSave
                 ? () {
@@ -546,6 +551,7 @@ class _StationFillScreenState extends ConsumerState<StationFillScreen> {
                               for (final m in meds) m.toDose(petId, memberId, time),
                           ],
                         );
+                    if (water ?? waterIsDue(ref, bowl, when)) ref.read(storeProvider).putDown(bowl, [FoodType.water], at: time);
                     Navigator.pop(context);
                   }
                 : null,

@@ -69,11 +69,11 @@ String dayReport(ReportData d, DateTime day, {String? petId, bool full = false, 
     for (final pet in pets) {
       final own = bowlIdFor(pet.id);
       // "Fed wet 6:30 AM, topped off dry 2:10 PM"; at a station, "Put down wet and dry at Porch 7:05 AM".
-      // "Fresh water 7:00 AM, topped off 3:00 PM" at the pet's own bowl.
+      // "Clean water 7:00 AM, refilled 3:00 PM" at the pet's own bowl.
       final water = [
         for (final w in d.fills.where((f) => f.stationId == own && f.isWater && !f.isCleared && inDay(f.timestamp)).toList()
           ..sort((a, b) => a.timestamp.compareTo(b.timestamp)))
-          '${w.topOff ? 'topped off' : 'fresh water'} ${when(w.timestamp)}',
+          '${w.topOff ? 'refilled' : 'clean water'} ${when(w.timestamp)}',
       ].join(', ').capitalizedFirst;
       final fed = [
         for (final f in feedingsFor(pet.id, allFeedings).where((f) => inDay(f.time)).toList().reversed)

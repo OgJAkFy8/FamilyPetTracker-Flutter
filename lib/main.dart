@@ -121,6 +121,7 @@ class _MainTabsState extends ConsumerState<MainTabs> {
         pets: ref.read(petsProvider).value ?? const [],
         fills: ref.read(stationFeedingsProvider).value ?? const [],
         stations: stations,
+        waterHours: ref.read(waterHoursProvider),
       ),
       choreAlerts(
         ref.read(choreBookProvider),
@@ -157,6 +158,7 @@ class _MainTabsState extends ConsumerState<MainTabs> {
       convert();
     });
     ref.listen(pickupSettingsProvider, (_, _) => _reschedule());
+    ref.listen(waterHoursProvider, (_, _) => _reschedule());
     ref.listen(choreBookProvider, (_, _) => _reschedule());
     ref.listen(chorePointsProvider, (_, _) => _reschedule());
     ref.listen(membersProvider, (_, _) => _reschedule());

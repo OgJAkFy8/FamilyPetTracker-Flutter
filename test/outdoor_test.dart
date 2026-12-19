@@ -78,7 +78,30 @@ void main() {
     final fills = [StationFeeding(stationId: bowlIdFor('l'), feedingId: 'w', foodType: 'WATER', timestamp: ms(8))];
     final alerts = careAlerts(now: ms(12), pickup: const PickupSettings(on: false), hasStations: false, foodDownOutside: false, pets: [lilBit], fills: fills);
     expect(alerts.single.at, ms(8, 0, 13));
-    expect(alerts.single.title, "🚰 Time to freshen Lil' Bit's water");
+    expect(alerts.single.title, "🚰 Time to clean Lil' Bit's water");
+    expect(alerts.single.body, 'It has been down for a day.');
     expect(waterLine(bowlIdFor('l'), fills, ms(12), (t) => '8:00 AM'), '🚰 Water since 8:00 AM');
+
+    // The time is adjustable, and 0 turns it off.
+    final twelve = careAlerts(
+      now: ms(12),
+      pickup: const PickupSettings(on: false),
+      hasStations: false,
+      foodDownOutside: false,
+      pets: [lilBit],
+      fills: fills,
+      waterHours: 12,
+    );
+    expect(twelve.single.at, ms(20));
+    expect(twelve.single.body, 'It has been down for 12 hours.');
+    expect(
+      careAlerts(now: ms(12), pickup: const PickupSettings(on: false), hasStations: false, foodDownOutside: false, pets: [lilBit], fills: fills, waterHours: 0),
+      isEmpty,
+    );
+
+    // Due once the time has passed; a refill doesn't reset it.
+    final refilled = [...fills, StationFeeding(stationId: bowlIdFor('l'), feedingId: 'r', foodType: 'WATER', topOff: true, timestamp: ms(18))];
+    expect(waterDueAt(bowlIdFor('l'), refilled, ms(19), 6), ms(14));
+    expect(waterDueAt(bowlIdFor('l'), const [], ms(19), 6), isNull);
   });
 }

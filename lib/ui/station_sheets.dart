@@ -79,6 +79,7 @@ Future<void> showPutDown(BuildContext context, WidgetRef ref, {String? stationId
   final seen = <String>{?petId, ?petOfBowl(bowl)};
   final left = <FoodType, int>{};
   var meds = false;
+  bool? water;
   int? when;
   ScaffoldMessenger.of(context).hideCurrentSnackBar();
   final choice = await showModalBottomSheet<(List<FoodType>, bool, String)>(
@@ -131,6 +132,7 @@ Future<void> showPutDown(BuildContext context, WidgetRef ref, {String? stationId
                   onChanged: (v) => setLocal(() => meds = v ?? false),
                   title: const Text('💊 Meds mixed into the dry'),
                 ),
+              WaterTooCheckbox(bowl: bowl, at: when, value: water, onChanged: (v) => setLocal(() => water = v)),
               FilledButton(
                 onPressed: () => Navigator.pop(c, ([FoodType.wet, FoodType.dry], false, '')),
                 child: Text(private ? '🥫 + 🥣  Fresh wet + dry' : '🥫 + 🥣  Put down wet & dry'),
@@ -211,13 +213,15 @@ Future<void> showPutDown(BuildContext context, WidgetRef ref, {String? stationId
   );
   final private = isPrivateBowl(bowl, stations);
   final who = private ? '' : pets.where((p) => eaters.contains(p.id)).map((p) => p.name).join(', ');
+  final watered = (water ?? waterIsDue(ref, bowl, when)) ? store.putDown(bowl, [FoodType.water], at: fills.first.timestamp).$1 : const <StationFeeding>[];
   _undoNote(
     context,
     '🍽️ ${fedLabel(types.map((t) => t.key), topOff: topOff)}${private ? '' : ' at ${_bowlName(bowl, bowls)}'} ${formatTime(fills.first.timestamp)}'
     '${who.isEmpty ? '' : ' · $who'}'
+    '${watered.isEmpty ? '' : '\n$waterEmoji Clean water'}'
     '${arrivals.isEmpty ? '' : '\n🏠 Arrived ${formatTime(arrivals.first.timestamp)}'}',
     () {
-      store.undo(Col.stationFeedings, fills.map((f) => f.id));
+      store.undo(Col.stationFeedings, [...fills, ...watered].map((f) => f.id));
       store.undo(Col.stationVisits, visits.map((v) => v.id));
       store.undo(Col.presence, arrivals.map((a) => a.id));
     },
@@ -421,8 +425,9 @@ Future<void> showPickUp(BuildContext context, WidgetRef ref, {String? petId, Lis
   showLogged(context, ref, '🧹 Picked up', Col.stationFeedings, markers);
 }
 
-/// Water bowls work like food: fresh water, topped off, or picked up, at a pet's own
-/// bowl or a station. There's a reminder to freshen it a day after it went down.
+/// Water bowls work like food: clean water, refilled, or picked up, at a pet's own
+/// bowl or a station. There's a reminder to clean it after a while (Settings). In the
+/// simple view the Water button just records clean water.
 Future<void> showWater(BuildContext context, WidgetRef ref, {String? stationId, String? petId}) async {
   final store = ref.read(storeProvider);
   final pets = ref.read(petsProvider).value ?? const <Pet>[];
@@ -440,6 +445,10 @@ Future<void> showWater(BuildContext context, WidgetRef ref, {String? stationId, 
   var bowl = stationId ?? lastWater ?? bowls.first.id;
   int? when;
   ScaffoldMessenger.of(context).hideCurrentSnackBar();
+  if (!ref.read(advancedModeProvider)) {
+    _saveWater(context, ref, bowl, bowls, topOff: false);
+    return;
+  }
   final choice = await showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
@@ -456,14 +465,19 @@ Future<void> showWater(BuildContext context, WidgetRef ref, {String? stationId, 
             children: [
               EmojiText('$waterEmoji Water', style: Theme.of(c).textTheme.titleLarge),
               if (bowls.length > 1) _bowlChips(bowls, bowl, (id) => setLocal(() => bowl = id)),
-              Align(alignment: Alignment.centerLeft, child: DateTimeField(value: when, onChanged: (v) => setLocal(() => when = v))),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: DateTimeField(value: when, onChanged: (v) => setLocal(() => when = v)),
+              ),
               Text(
-                water == null ? 'No water is down here.' : 'Down since ${formatDateTime(water.first.timestamp)}${water.length > 1 ? ', topped off ${formatTime(water.last.timestamp)}' : ''}',
+                water == null
+                    ? 'No water is down here.'
+                    : 'Down since ${formatDateTime(water.first.timestamp)}${water.length > 1 ? ', refilled ${formatTime(water.last.timestamp)}' : ''}',
                 style: Theme.of(c).textTheme.bodySmall,
               ),
-              FilledButton(onPressed: () => Navigator.pop(c, 'fresh'), child: const EmojiText('$waterEmoji  Fresh water')),
+              FilledButton(onPressed: () => Navigator.pop(c, 'fresh'), child: const EmojiText('$waterEmoji  Clean water')),
               if (water != null) ...[
-                OutlinedButton(onPressed: () => Navigator.pop(c, 'top'), child: const Text('➕  Topped off')),
+                OutlinedButton(onPressed: () => Navigator.pop(c, 'top'), child: const Text('➕  Refilled')),
                 OutlinedButton(onPressed: () => Navigator.pop(c, 'up'), child: const Text('🧹  Picked up')),
               ],
             ],
@@ -480,12 +494,50 @@ Future<void> showWater(BuildContext context, WidgetRef ref, {String? stationId, 
     _undoNote(context, '🧹 Picked up water$name ${formatTime(markers.first.timestamp)}', () => store.undo(Col.stationFeedings, markers.map((m) => m.id)));
     return;
   }
-  final (saved, _, _) = store.putDown(bowl, [FoodType.water], topOff: choice == 'top', at: when);
+  _saveWater(context, ref, bowl, bowls, topOff: choice == 'top', at: when);
+}
+
+void _saveWater(BuildContext context, WidgetRef ref, String bowl, List<Station> bowls, {required bool topOff, int? at}) {
+  final store = ref.read(storeProvider);
+  final stations = ref.read(stationsProvider).value ?? const <Station>[];
+  final name = isPrivateBowl(bowl, stations) ? '' : ' at ${_bowlName(bowl, bowls)}';
+  final (saved, _, _) = store.putDown(bowl, [FoodType.water], topOff: topOff, at: at);
   _undoNote(
     context,
-    '$waterEmoji ${fedLabel([FoodType.water.key], topOff: choice == 'top')}$name ${formatTime(saved.first.timestamp)}',
+    '$waterEmoji ${fedLabel([FoodType.water.key], topOff: topOff)}$name ${formatTime(saved.first.timestamp)}',
     () => store.undo(Col.stationFeedings, saved.map((f) => f.id)),
   );
+}
+
+/// The water at a bowl has been down longer than the reminder allows.
+bool waterIsDue(WidgetRef ref, String bowl, int? at) {
+  final now = at ?? nowMs();
+  final due = waterDueAt(bowl, ref.read(stationFeedingsProvider).value ?? const [], now, ref.read(waterHoursProvider));
+  return due != null && due <= now;
+}
+
+/// "Clean water too", ticked when the water at the bowl is due. Shown when food goes down.
+class WaterTooCheckbox extends ConsumerWidget {
+  const WaterTooCheckbox({super.key, required this.bowl, required this.at, required this.value, required this.onChanged});
+  final String bowl;
+  final int? at;
+  final bool? value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = at ?? nowMs();
+    final water = stationBowls(ref.watch(stationFeedingsProvider).value ?? const [], bowl, now)[FoodType.water];
+    final due = waterIsDue(ref, bowl, at);
+    return CheckboxListTile(
+      contentPadding: EdgeInsets.zero,
+      dense: true,
+      value: value ?? due,
+      onChanged: (v) => onChanged(v ?? false),
+      title: const EmojiText('$waterEmoji Clean water too'),
+      subtitle: Text(water == null ? 'No water logged here' : 'Water down since ${clockTime(water.first.timestamp, now)}${due ? ', time to clean it' : ''}'),
+    );
+  }
 }
 
 extension on String {

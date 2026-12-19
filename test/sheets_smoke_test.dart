@@ -13,7 +13,10 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     final porch = Station(id: 'p', name: 'Porch', petIds: 'f');
     final pets = [Pet(id: 'f', name: 'Frankie', outdoor: true), Pet(id: 'x', name: 'Felix', outdoor: true)];
-    final fills = [StationFeeding(stationId: 'p', feedingId: 'm', foodType: 'DRY', timestamp: nowMs() - 3600000)];
+    final fills = [
+      StationFeeding(stationId: 'p', feedingId: 'm', foodType: 'DRY', timestamp: nowMs() - 3600000),
+      StationFeeding(stationId: 'p', feedingId: 'w', foodType: 'WATER', timestamp: nowMs() - 30 * 3600000),
+    ];
     late WidgetRef r;
     await tester.pumpWidget(
       ProviderScope(
@@ -51,6 +54,9 @@ void main() {
     expect(find.text('➕ Top off dry'), findsOneWidget);
     expect(find.text('➕ Top off wet'), findsNothing);
     expect(tester.widget<FilterChip>(find.widgetWithText(FilterChip, 'Frankie')).selected, isTrue);
+    // Day-old water: feeding offers to clean it, already ticked.
+    expect(find.textContaining('time to clean it'), findsOneWidget);
+    expect(tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value, isTrue);
     Navigator.pop(tester.element(find.text('Who ate?')));
     await tester.pumpAndSettle();
 
@@ -61,6 +67,7 @@ void main() {
     expect(find.widgetWithText(ChoiceChip, "Frankie's bowl"), findsOneWidget);
     expect(find.widgetWithText(ChoiceChip, 'Porch'), findsOneWidget);
     expect(find.text('Who ate?'), findsNothing);
+    expect(find.text('No water logged here'), findsOneWidget);
     Navigator.pop(tester.element(find.text('Put down for Frankie')));
     await tester.pumpAndSettle();
 

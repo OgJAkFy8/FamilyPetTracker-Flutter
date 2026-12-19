@@ -53,6 +53,7 @@ List<CareAlert> careAlerts({
   required List<Pet> pets,
   required List<StationFeeding> fills,
   List<Station> stations = const [],
+  int waterHours = 24,
   int days = 7,
 }) {
   final alerts = <CareAlert>[];
@@ -80,15 +81,13 @@ List<CareAlert> careAlerts({
           : CareAlert(at, '🥣 Time to replace ${pet.name}\'s dry', 'It has been down for three days.'),
     );
   }
-  // Water, at every bowl that has some down: a day after it was freshened.
+  // Water, at every bowl that has some down: some hours after clean water went down.
   for (final b in allBowls(pets, stations)) {
-    final water = stationBowls(fills, b.id, now)[FoodType.water];
-    if (water == null) continue;
-    final at = water.first.timestamp + waterLimit;
-    if (at <= now) continue;
+    final at = waterDueAt(b.id, fills, now, waterHours);
+    if (at == null || at <= now) continue;
     final owner = pets.where((p) => p.id == petOfBowl(b.id)).firstOrNull;
     final whose = owner != null && !stations.any((s) => s.id == b.id) ? "${owner.name}'s water" : 'the water at ${b.name}';
-    alerts.add(CareAlert(at, '$waterEmoji Time to freshen $whose', 'It has been down for a day.'));
+    alerts.add(CareAlert(at, '$waterEmoji Time to clean $whose', 'It has been down for ${waterAge(waterHours)}.'));
   }
   return alerts..sort((a, b) => a.at.compareTo(b.at));
 }

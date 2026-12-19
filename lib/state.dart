@@ -72,6 +72,9 @@ final leftoverOnProvider = _boolPref('leftoverOn', false);
 final chorePointsProvider = _boolPref('chorePoints', false);
 final leftoverAfterProvider = _intPref('leftoverAfter', 60);
 
+/// Hours before a water bowl is due to be cleaned; 0 turns the reminder off. On this phone.
+final waterHoursProvider = _intPref('waterHours', 24);
+
 final pickupSettingsProvider = Provider<PickupSettings>(
   (ref) => PickupSettings(
     on: ref.watch(pickupOnProvider),

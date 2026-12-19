@@ -243,7 +243,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       lines: [
         lastAteLine(ate, names, (t) => clockTime(t, now)),
         if (lastWater != null)
-          '$waterEmoji ${lastWater.topOff ? 'Topped off water' : 'Watered'} ${clockTime(lastWater.timestamp, now)}'
+          '$waterEmoji ${lastWater.topOff ? 'Refilled water' : 'Watered'} ${clockTime(lastWater.timestamp, now)}'
               '${names[lastWater.memberId] != null ? ' by ${names[lastWater.memberId]}' : ''}',
         if (pet.outdoor) presenceLine(lastPresence, now),
         if (today.isNotEmpty) 'Today: ${today.join('  ')}',

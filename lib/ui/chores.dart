@@ -661,7 +661,7 @@ class _ChoreEditScreenState extends ConsumerState<ChoreEditScreen> {
 String _howItChecksOff(ChoreKind k) => switch (k) {
   ChoreKind.feed => 'Checked off when the pet gets a meal logged, or the station gets food put down.',
   ChoreKind.pickUp => 'Checked off when the bowls are picked up.',
-  ChoreKind.water => 'Checked off when fresh water is put down or topped off.',
+  ChoreKind.water => 'Checked off when the water is cleaned or refilled.',
   ChoreKind.litter => 'Checked off when Litter is logged.',
   ChoreKind.walk => 'Checked off when a walk is logged.',
   ChoreKind.meds => 'Checked off when the meds are logged.',

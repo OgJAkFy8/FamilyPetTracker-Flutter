@@ -114,7 +114,7 @@ String dayReport(ReportData d, DateTime day, {String? petId, bool full = false, 
         if (water.isNotEmpty) '$waterEmoji $water',
         if (sorted.isNotEmpty)
           ([...sorted]..sort((a, b) => _reportOrder(a.key).compareTo(_reportOrder(b.key)))).map((e) => '${e.key.emoji} ${e.key.label} ×${e.value}').join(', '),
-        if (walks.isNotEmpty) '🦮 ${[for (final w in walks) 'Walk ${walkSummary(w.minutes, w.meters)} ${when(w.timestamp)}'].join(', ')}',
+        if (walks.isNotEmpty) '🦮 ${[for (final w in walks) ['Walk', walkSummary(w.minutes, w.meters), when(w.timestamp)].where((s) => s.isNotEmpty).join(' ')].join(', ')}',
         if (allNotes.isNotEmpty) '📝 ${allNotes.join(', ')}',
         for (final m in meds) '${m.label} ${when(m.timestamp)}',
       ];
@@ -190,7 +190,7 @@ String dayReport(ReportData d, DateTime day, {String? petId, bool full = false, 
       lines.add((p.timestamp, '${p.arrived ? '🏠 Arrived' : '🌳 Left'}${note(p.notes)}'));
     }
     for (final w in d.walks.where((w) => w.petId == pet.id && inDay(w.timestamp))) {
-      lines.add((w.timestamp, '🦮 Walk, ${walkSummary(w.minutes, w.meters)}${note(w.notes)}'));
+      lines.add((w.timestamp, '🦮 Walk${walkSummary(w.minutes, w.meters).isEmpty ? '' : ', ${walkSummary(w.minutes, w.meters)}'}${note(w.notes)}'));
     }
     final fedVisits = {
       for (final f in feedings)

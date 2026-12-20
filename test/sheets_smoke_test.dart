@@ -54,9 +54,8 @@ void main() {
     expect(find.text('➕ Top off dry'), findsOneWidget);
     expect(find.text('➕ Top off wet'), findsNothing);
     expect(tester.widget<FilterChip>(find.widgetWithText(FilterChip, 'Frankie')).selected, isTrue);
-    // Day-old water: feeding offers to clean it, already ticked.
-    expect(find.textContaining('time to clean it'), findsOneWidget);
-    expect(tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value, isTrue);
+    // Water has its own button now.
+    expect(find.textContaining('Clean water too'), findsNothing);
     Navigator.pop(tester.element(find.text('Who ate?')));
     await tester.pumpAndSettle();
 
@@ -67,7 +66,6 @@ void main() {
     expect(find.widgetWithText(ChoiceChip, "Frankie's bowl"), findsOneWidget);
     expect(find.widgetWithText(ChoiceChip, 'Porch'), findsOneWidget);
     expect(find.text('Who ate?'), findsNothing);
-    expect(find.text('No water logged here'), findsOneWidget);
     Navigator.pop(tester.element(find.text('Put down for Frankie')));
     await tester.pumpAndSettle();
 

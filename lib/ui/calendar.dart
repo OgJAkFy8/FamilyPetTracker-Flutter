@@ -2,7 +2,6 @@
 // was missed, blue for today, orange for tomorrow, grey later.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
@@ -120,22 +119,24 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> with WidgetsBin
               for (final (c, label) in [(missedColor, 'Missed'), (todayColor, 'Today'), (tomorrowColor, 'Tomorrow')])
                 Row(
                   children: [
-                    Container(
-                      width: 9,
-                      height: 9,
-                      decoration: BoxDecoration(color: c, shape: BoxShape.circle),
-                    ),
+                    Dot(c, size: 9),
                     Text(' $label', style: Theme.of(context).textTheme.labelMedium),
                   ],
                 ),
             ],
           ),
-          _monthGrid(
-            context,
-            (d) => statusDotColor([
-              for (final r in active)
-                if (occursOn(r, d)) statusOn(r, d, now: now),
-            ]),
+          MonthGrid(
+            month: month,
+            onMonth: (m) => setState(() => month = m),
+            onDay: (d) => setState(() => selected = d),
+            day: (d) => _day(
+              context,
+              d,
+              statusDotColor([
+                for (final r in active)
+                  if (occursOn(r, d)) statusOn(r, d, now: now),
+              ]),
+            ),
           ),
           const SizedBox(height: 8),
           Text(formatFullDate(selected), style: Theme.of(context).textTheme.titleMedium),
@@ -153,80 +154,21 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> with WidgetsBin
     );
   }
 
-  Widget _monthGrid(BuildContext context, Color? Function(DateTime) dot) {
+  Widget _day(BuildContext context, DateTime date, Color? dot) {
     final scheme = Theme.of(context).colorScheme;
-    final today = dateOnly(DateTime.now());
-    final offset = DateTime(month.year, month.month, 1).weekday % 7; // Sunday first
-    final days = DateTime(month.year, month.month + 1, 0).day;
-    final rows = (offset + days + 6) ~/ 7;
-    return Column(
-      children: [
-        Row(
-          children: [
-            IconButton(onPressed: () => setState(() => month = DateTime(month.year, month.month - 1)), icon: const Icon(Icons.chevron_left)),
-            Expanded(
-              child: Text(DateFormat.yMMMM().format(month), textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
-            ),
-            IconButton(onPressed: () => setState(() => month = DateTime(month.year, month.month + 1)), icon: const Icon(Icons.chevron_right)),
-          ],
-        ),
-        Row(
-          children: [
-            for (final d in ['S', 'M', 'T', 'W', 'T', 'F', 'S'])
-              Expanded(
-                child: Text(d, textAlign: TextAlign.center, style: Theme.of(context).textTheme.labelMedium),
-              ),
-          ],
-        ),
-        for (var row = 0; row < rows; row++)
-          Row(
-            children: [
-              for (var col = 0; col < 7; col++)
-                Expanded(
-                  child: Builder(
-                    builder: (_) {
-                      final n = row * 7 + col - offset + 1;
-                      if (n < 1 || n > days) return const SizedBox();
-                      final date = DateTime(month.year, month.month, n);
-                      final isSelected = date == selected;
-                      final c = dot(date);
-                      return AspectRatio(
-                        aspectRatio: 1,
-                        child: Padding(
-                          padding: const EdgeInsets.all(2),
-                          child: InkWell(
-                            customBorder: const CircleBorder(),
-                            onTap: () => setState(() => selected = date),
-                            child: Ink(
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: isSelected ? scheme.primary : (date == today ? scheme.primaryContainer : null),
-                              ),
-                              child: Stack(
-                                alignment: Alignment.center,
-                                children: [
-                                  Text('$n', style: TextStyle(color: isSelected ? scheme.onPrimary : scheme.onSurface)),
-                                  if (c != null)
-                                    Positioned(
-                                      bottom: 4,
-                                      child: Container(
-                                        width: 7,
-                                        height: 7,
-                                        decoration: BoxDecoration(color: c, shape: BoxShape.circle),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-            ],
-          ),
-      ],
+    final isSelected = date == selected;
+    return Ink(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: isSelected ? scheme.primary : (date == dateOnly(DateTime.now()) ? scheme.primaryContainer : null),
+      ),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Text('${date.day}', style: TextStyle(color: isSelected ? scheme.onPrimary : scheme.onSurface)),
+          if (dot != null) Positioned(bottom: 4, child: Dot(dot, size: 7)),
+        ],
+      ),
     );
   }
 

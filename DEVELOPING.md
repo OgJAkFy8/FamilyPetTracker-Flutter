@@ -23,6 +23,8 @@ so phones running either app see the same pets, meals, health notes and reminder
 - Outdoor pets are logged as arrived a few minutes before a feeding, unless already marked as arrived.
 - Pet page: feed, health and meds with counts, arrivals and departures for outdoor pets, history (entries
   can be edited), favorite foods and a suggested eating plan.
+- Trends for each pet: the last 7 days next to its usual week, a calendar with a dot for each kind of event,
+  and day-by-day bars. Outdoor pets get a sightings calendar instead, since what their bodies do isn't tracked.
 - Barcode scanning fills in food details.
 - Feeding stations shared by several animals, with raccoon, possum and neighbor-cat visitors, and
   "picked up the bowls" to clear a station.

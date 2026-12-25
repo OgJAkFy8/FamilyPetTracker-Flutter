@@ -2,6 +2,7 @@
 
 import 'dart:io';
 
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -90,6 +91,82 @@ class Labeled extends StatelessWidget {
       child,
     ],
   );
+}
+
+class Dot extends StatelessWidget {
+  const Dot(this.color, {super.key, required this.size});
+  final Color color;
+  final double size;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+  );
+}
+
+/// One month, Sunday first, with arrows to the months around it. What each day looks
+/// like is up to [day].
+class MonthGrid extends StatelessWidget {
+  const MonthGrid({super.key, required this.month, required this.onMonth, required this.onDay, required this.day, this.lastMonth, this.dayShape = const CircleBorder()});
+  final DateTime month;
+  final ValueChanged<DateTime> onMonth, onDay;
+  final Widget Function(DateTime) day;
+
+  /// No going past this month.
+  final DateTime? lastMonth;
+  final ShapeBorder dayShape;
+
+  @override
+  Widget build(BuildContext context) {
+    final offset = DateTime(month.year, month.month, 1).weekday % 7;
+    final days = DateTime(month.year, month.month + 1, 0).day;
+    final rows = (offset + days + 6) ~/ 7;
+    final atEnd = lastMonth != null && !month.isBefore(DateTime(lastMonth!.year, lastMonth!.month));
+    return Column(
+      children: [
+        Row(
+          children: [
+            IconButton(onPressed: () => onMonth(DateTime(month.year, month.month - 1)), icon: const Icon(Icons.chevron_left)),
+            Expanded(
+              child: Text(DateFormat.yMMMM().format(month), textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
+            ),
+            IconButton(onPressed: atEnd ? null : () => onMonth(DateTime(month.year, month.month + 1)), icon: const Icon(Icons.chevron_right)),
+          ],
+        ),
+        Row(
+          children: [
+            for (final d in ['S', 'M', 'T', 'W', 'T', 'F', 'S'])
+              Expanded(
+                child: Text(d, textAlign: TextAlign.center, style: Theme.of(context).textTheme.labelMedium),
+              ),
+          ],
+        ),
+        for (var row = 0; row < rows; row++)
+          Row(
+            children: [
+              for (var col = 0; col < 7; col++)
+                Expanded(
+                  child: Builder(
+                    builder: (_) {
+                      final n = row * 7 + col - offset + 1;
+                      if (n < 1 || n > days) return const SizedBox();
+                      final date = DateTime(month.year, month.month, n);
+                      return AspectRatio(
+                        aspectRatio: 1,
+                        child: Padding(
+                          padding: const EdgeInsets.all(2),
+                          child: InkWell(customBorder: dayShape, onTap: () => onDay(date), child: day(date)),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
 }
 
 /// "Now", or a date and time picked for something that happened earlier.

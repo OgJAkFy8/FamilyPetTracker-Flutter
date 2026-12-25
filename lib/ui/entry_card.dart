@@ -28,7 +28,7 @@ class Entry {
   );
   factory Entry.med(MedDose d, Map<String, String> names) => Entry(d.timestamp, d.label, Col.meds, d, notes: d.notes, who: names[d.memberId]);
   factory Entry.walk(Walk w, Map<String, String> names) =>
-      Entry(w.timestamp, '🦮 Walk · ${walkSummary(w.minutes, w.meters)}', Col.walks, w, notes: w.notes, who: names[w.memberId]);
+      Entry(w.timestamp, ['🦮 Walk', walkSummary(w.minutes, w.meters)].where((s) => s.isNotEmpty).join(' · '), Col.walks, w, notes: w.notes, who: names[w.memberId]);
   factory Entry.presence(PresenceEvent p, Map<String, String> names) =>
       Entry(p.timestamp, p.arrived ? '🏠 Arrived' : '🌳 Left', Col.presence, p, notes: p.notes, who: names[p.memberId]);
   factory Entry.seen(StationVisit v, Map<String, String> bowlNames, Map<String, String> names) => Entry(

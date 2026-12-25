@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pettracker/data/models.dart';
 import 'package:pettracker/data/trends.dart';
 import 'package:pettracker/state.dart';
+import 'package:pettracker/ui/entry_card.dart';
 import 'package:pettracker/ui/trends.dart';
 
 const day = 24 * 3600 * 1000;
@@ -117,6 +118,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('on the couch'), findsNothing);
     expect(find.textContaining('${yesterday.day}: 0'), findsOneWidget);
+  });
+
+  test('a one-tap walk has no length to show', () {
+    expect(Entry.walk(Walk(petId: 'l'), const {}).title, '🦮 Walk');
+    expect(Entry.walk(Walk(petId: 'l', minutes: 20), const {}).title, '🦮 Walk · 20 min');
   });
 
   testWidgets('outdoor cats: only sightings, even if something else was logged', (tester) async {

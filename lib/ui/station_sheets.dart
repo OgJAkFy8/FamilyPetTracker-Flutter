@@ -79,7 +79,6 @@ Future<void> showPutDown(BuildContext context, WidgetRef ref, {String? stationId
   final seen = <String>{?petId, ?petOfBowl(bowl)};
   final left = <FoodType, int>{};
   var meds = false;
-  bool? water;
   int? when;
   ScaffoldMessenger.of(context).hideCurrentSnackBar();
   final choice = await showModalBottomSheet<(List<FoodType>, bool, String)>(
@@ -132,7 +131,6 @@ Future<void> showPutDown(BuildContext context, WidgetRef ref, {String? stationId
                   onChanged: (v) => setLocal(() => meds = v ?? false),
                   title: const Text('💊 Meds mixed into the dry'),
                 ),
-              WaterTooCheckbox(bowl: bowl, at: when, value: water, onChanged: (v) => setLocal(() => water = v)),
               FilledButton(
                 onPressed: () => Navigator.pop(c, ([FoodType.wet, FoodType.dry], false, '')),
                 child: Text(private ? '🥫 + 🥣  Fresh wet + dry' : '🥫 + 🥣  Put down wet & dry'),
@@ -213,15 +211,13 @@ Future<void> showPutDown(BuildContext context, WidgetRef ref, {String? stationId
   );
   final private = isPrivateBowl(bowl, stations);
   final who = private ? '' : pets.where((p) => eaters.contains(p.id)).map((p) => p.name).join(', ');
-  final watered = (water ?? waterIsDue(ref, bowl, when)) ? store.putDown(bowl, [FoodType.water], at: fills.first.timestamp).$1 : const <StationFeeding>[];
   _undoNote(
     context,
     '🍽️ ${fedLabel(types.map((t) => t.key), topOff: topOff)}${private ? '' : ' at ${_bowlName(bowl, bowls)}'} ${formatTime(fills.first.timestamp)}'
     '${who.isEmpty ? '' : ' · $who'}'
-    '${watered.isEmpty ? '' : '\n$waterEmoji Clean water'}'
     '${arrivals.isEmpty ? '' : '\n🏠 Arrived ${formatTime(arrivals.first.timestamp)}'}',
     () {
-      store.undo(Col.stationFeedings, [...fills, ...watered].map((f) => f.id));
+      store.undo(Col.stationFeedings, fills.map((f) => f.id));
       store.undo(Col.stationVisits, visits.map((v) => v.id));
       store.undo(Col.presence, arrivals.map((a) => a.id));
     },
@@ -446,7 +442,7 @@ Future<void> showWater(BuildContext context, WidgetRef ref, {String? stationId, 
   int? when;
   ScaffoldMessenger.of(context).hideCurrentSnackBar();
   if (!ref.read(advancedModeProvider)) {
-    _saveWater(context, ref, bowl, bowls, topOff: false);
+    quickFillTap(context, ref, bowl, FoodType.water);
     return;
   }
   final choice = await showModalBottomSheet<String>(

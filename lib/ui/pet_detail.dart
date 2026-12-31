@@ -9,20 +9,13 @@ import '../data/models.dart';
 import '../data/reminder_logic.dart';
 import '../state.dart';
 import '../util/format.dart';
+import 'entry_card.dart';
 import 'quick.dart';
 import 'report.dart';
 import 'pet_edit.dart';
 import 'reminder_edit.dart';
+import 'trends.dart';
 import 'widgets.dart';
-
-class _Entry {
-  final int time;
-  final String title, detail, notes;
-  final String? photo, who;
-  final String col;
-  final Record record;
-  _Entry(this.time, this.title, this.col, this.record, {this.detail = '', this.notes = '', this.photo, this.who});
-}
 
 class PetDetailScreen extends ConsumerStatefulWidget {
   const PetDetailScreen({super.key, required this.petId});
@@ -68,10 +61,10 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
         if (nextTrigger(r, now: now) case final at? when at < now + 7 * 24 * 3600 * 1000) (r, at),
     ]..sort((a, b) => a.$2.compareTo(b.$2));
 
-    final timeline = <_Entry>[
+    final timeline = <Entry>[
       // One line per feeding ("Fed wet and dry"); the foods are the detail.
       for (final g in feedings)
-        _Entry(
+        Entry(
           g.time,
           '${g.topOff ? '➕' : '🍽️'} ${g.label}${g.eaters.any((v) => v.petId == petId && v.liked) ? '  👍' : ''}${g.servings.any((m) => m.hasMeds) ? '  💊' : ''}',
           Col.stationFeedings,
@@ -92,32 +85,15 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
         ),
       // Water at the pet's own bowl.
       for (final w in fills.where((f) => f.stationId == own && f.isWater && !f.isCleared))
-        _Entry(w.timestamp, '$waterEmoji ${fedLabel([w.foodType], topOff: w.topOff)}', Col.stationFeedings, w, notes: w.notes, who: names[w.memberId]),
+        Entry(w.timestamp, '$waterEmoji ${fedLabel([w.foodType], topOff: w.topOff)}', Col.stationFeedings, w, notes: w.notes, who: names[w.memberId]),
       // Pick-ups of the pet's own bowl.
       for (final m in fills.where((f) => f.stationId == own && f.isCleared))
-        _Entry(m.timestamp, '🧹 ${pickupLabel(fills, m)}', Col.stationFeedings, m, who: names[m.memberId]),
-      for (final h in health)
-        _Entry(
-          h.timestamp,
-          '${HealthType.from(h.type).emoji} ${HealthType.from(h.type).label}${h.count > 1 ? ' ×${h.count}' : ''}',
-          Col.health,
-          h,
-          photo: h.photoPath,
-          notes: h.notes,
-          who: names[h.memberId],
-        ),
-      for (final d in meds) _Entry(d.timestamp, d.label, Col.meds, d, notes: d.notes, who: names[d.memberId]),
-      for (final v in seenVisits)
-        _Entry(
-          v.timestamp,
-          '👀 Seen at ${bowlNames[v.stationId] ?? 'a station'}${v.liked ? '  👍' : ''}',
-          Col.stationVisits,
-          v,
-          notes: v.notes,
-          who: names[v.memberId],
-        ),
-      for (final w in walks) _Entry(w.timestamp, '🦮 Walk · ${walkSummary(w.minutes, w.meters)}', Col.walks, w, notes: w.notes, who: names[w.memberId]),
-      for (final p in presence) _Entry(p.timestamp, p.arrived ? '🏠 Arrived' : '🌳 Left', Col.presence, p, notes: p.notes, who: names[p.memberId]),
+        Entry(m.timestamp, '🧹 ${pickupLabel(fills, m)}', Col.stationFeedings, m, who: names[m.memberId]),
+      for (final h in health) Entry.health(h, names),
+      for (final d in meds) Entry.med(d, names),
+      for (final v in seenVisits) Entry.seen(v, bowlNames, names),
+      for (final w in walks) Entry.walk(w, names),
+      for (final p in presence) Entry.presence(p, names),
     ]..sort((a, b) => b.time.compareTo(a.time));
 
     void open(Widget page) => Navigator.push(context, MaterialPageRoute(builder: (_) => page));
@@ -161,6 +137,11 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
           QuickActions(pet: pet, onArrived: (t) => _askStation(pet, t)),
           const SizedBox(height: 8),
           OutlinedButton.icon(
+            onPressed: () => open(TrendsScreen(petId: petId)),
+            icon: Icon(pet.outdoor ? Icons.visibility_outlined : Icons.insights),
+            label: Text(pet.outdoor ? 'Sightings' : 'Trends'),
+          ),
+          OutlinedButton.icon(
             onPressed: () => open(ReminderEditScreen(initialPetId: petId)),
             icon: const Icon(Icons.notification_add),
             label: const Text('Add med or appointment reminder'),
@@ -202,7 +183,7 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
           const SizedBox(height: 12),
           if (tab == 0) ...[
             if (timeline.isEmpty) const EmptyState('📋', 'Nothing logged yet', 'Meals and health notes will show up here.'),
-            for (final e in timeline) _entryCard(context, e),
+            for (final e in timeline) EntryCard(e),
           ] else
             ..._favorites(context, foodScores(petId, stationMeals, foods)),
           const SizedBox(height: 24),
@@ -255,49 +236,6 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
             for (final d in meds..sort((a, b) => a.timestamp.compareTo(b.timestamp)))
               Text('${d.label} · ${formatTime(d.timestamp)}${names[d.memberId] != null ? ' by ${names[d.memberId]}' : ''}'),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _entryCard(BuildContext context, _Entry e) {
-    final photo = localPhoto(e.photo);
-    final subtitle = [e.detail, formatDateTime(e.time) + (e.who != null ? ' · by ${e.who}' : '')].where((s) => s.isNotEmpty).join(' · ');
-    return Card(
-      color: Theme.of(context).colorScheme.surfaceContainerLow,
-      child: InkWell(
-        onTap: () => editEntry(context, ref, e.col, e.record),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (photo != null) ...[
-                GestureDetector(
-                  onTap: () => showDialog(
-                    context: context,
-                    builder: (_) => Dialog(child: Image.file(photo)),
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: Image.file(photo, width: 64, height: 64, fit: BoxFit.cover),
-                  ),
-                ),
-                const SizedBox(width: 12),
-              ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    EmojiText(e.title, style: Theme.of(context).textTheme.titleSmall),
-                    Text(subtitle, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
-                    if (e.notes.isNotEmpty) Text(e.notes),
-                  ],
-                ),
-              ),
-              const Icon(Icons.edit_outlined, size: 18),
-            ],
-          ),
         ),
       ),
     );

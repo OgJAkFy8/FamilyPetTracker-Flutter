@@ -37,8 +37,8 @@ Each pet has its own quick buttons, so logging takes a second:
 - **More** holds the rest: hairballs, meds, walks for dogs, and so on.
 
 ### 🟢 Basic mode or 🔵 Advanced mode: your choice
-- **Basic mode** (the family favorite): feeding is **one tap**. Pick Dry, Wet, Wet + Dry, or Top off,
-  and you're done. Perfect for kids, grandparents and busy mornings.
+- **Basic mode** (the family favorite): feeding is **one tap** on Wet or Dry. The old bowl is marked as
+  picked up for you, and a long press means "topped off". Perfect for kids, grandparents and busy mornings.
 - **Advanced mode** is for the detail-minded: choose the exact foods and portions, add meds in the food,
   and record how much of the last meal was actually eaten.
 
@@ -57,6 +57,11 @@ pet's **favorite foods** and suggests an eating plan based on what they actually
 
 ### ✏️ Mistakes happen
 Tapped the wrong button, or logged it an hour late? **Every entry can be edited.**
+
+### 📈 See the trends
+Each pet's **Trends** page puts the last 7 days next to that pet's usual week, with a calendar of colored
+dots for pees, poops, vomits, meds and walks. Cats that come and go get **Sightings** instead: when they
+were last seen, and every day they came by.
 
 ### 📅 Never miss a pill or a vet visit
 A family calendar for **meds and appointments**, with phone reminders that ring only for the people you

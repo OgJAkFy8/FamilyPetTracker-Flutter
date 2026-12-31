@@ -49,6 +49,9 @@ class QuickActions extends ConsumerWidget {
       x.label,
       switch (x) {
         ActionButton.feed => advanced ? fillForm : () => showPutDown(context, ref, petId: pet.id),
+        // One tap: the old bowl picked up, fresh food down. Long press: topped off.
+        ActionButton.wet => () => quickFillTap(context, ref, store.lastBowlFor(pet.id), FoodType.wet, petId: pet.id),
+        ActionButton.dry => () => quickFillTap(context, ref, store.lastBowlFor(pet.id), FoodType.dry, petId: pet.id),
         ActionButton.seen => () => showSeenSheet(context, ref, petId: pet.id),
         ActionButton.pickUp => () => showPickUp(context, ref, petId: pet.id),
         // Care, not symptoms: the water bowl (like food) and a scooped litter box (these check off chores).
@@ -58,20 +61,26 @@ class QuickActions extends ConsumerWidget {
         ActionButton.vomit => () => health(HealthType.vomit),
         ActionButton.hairball => () => health(HealthType.hairball),
         ActionButton.litter => () => health(HealthType.litter),
-        ActionButton.meds => () => showMedSheet(context, ref, pet),
-        ActionButton.walk => () => open(WalkScreen(petId: pet.id)),
+        ActionButton.meds => advanced ? () => showMedSheet(context, ref, pet) : () => quickMeds(context, ref, pet),
+        ActionButton.walk => advanced ? () => open(WalkScreen(petId: pet.id)) : () => quickWalk(context, ref, pet),
         ActionButton.arrived => () => presence(true),
         ActionButton.left => () => presence(false),
         ActionButton.fill => fillForm,
       },
-      x == ActionButton.feed ? fillForm : null,
+      switch (x) {
+        ActionButton.feed => fillForm,
+        ActionButton.wet => () => quickFillTap(context, ref, store.lastBowlFor(pet.id), FoodType.wet, petId: pet.id, topOff: true),
+        ActionButton.dry => () => quickFillTap(context, ref, store.lastBowlFor(pet.id), FoodType.dry, petId: pet.id, topOff: true),
+        _ => null,
+      },
     );
     final hasStations = (ref.watch(stationsProvider).value ?? const []).isNotEmpty;
 
     // Outdoor pets: feeding and coming and going. Indoor pets: feeding and the litter box.
     // Or whatever the head of household picked; this person's chores first. The rest is under More.
     final (all, usual) = petButtons(pet, hasStations: hasStations);
-    final (main, more) = arrangeButtons(all: all, usual: usual, chosen: pet.buttons, mine: ref.watch(myChoreButtonsProvider)[pet.id] ?? const {});
+    var (main, more) = arrangeButtons(all: all, usual: usual, chosen: pet.buttons, mine: ref.watch(myChoreButtonsProvider)[pet.id] ?? const {});
+    if (!advanced) (main, more) = (oneTapFeeding(main), oneTapFeeding(more));
     final buttons = <_Button>[
       ...main.map(button),
       ('📝', 'More', () => _showMore(context, 'More for ${pet.name}', more.map(button).toList(), () => open(HealthScreen(petId: pet.id))), null),
@@ -156,7 +165,7 @@ void showLogged(BuildContext context, WidgetRef ref, String what, String col, Li
     SnackBar(
       duration: const Duration(seconds: 6),
       content: EmojiText('Logged $what at ${formatTime(time)}${arrival == null ? '' : '\n🏠 Arrived ${formatTime(arrival.timestamp)}'}'),
-      action: SnackBarAction(label: 'Change time', onPressed: () => editEntry(context, ref, col, records.first)),
+      action: SnackBarAction(label: 'Edit', onPressed: () => editEntry(context, ref, col, records.first)),
       showCloseIcon: false,
     ),
   );
@@ -216,6 +225,8 @@ Future<void> editEntry(BuildContext context, WidgetRef ref, String col, Record r
   final isMedWithFood = col == Col.meds && map['feedingId'] != null;
   int eaten = (map['quartersEaten'] as int?) ?? notChecked;
   bool hasMeds = (map['hasMeds'] as bool?) ?? false;
+  final medName = TextEditingController(text: col == Col.meds && map['name'] != notRecorded ? (map['name'] as String? ?? '') : '');
+  int minutes = (map['minutes'] as int?) ?? 0;
   ScaffoldMessenger.of(context).hideCurrentSnackBar();
   final result = await showModalBottomSheet<String>(
     context: context,
@@ -249,6 +260,18 @@ Future<void> editEntry(BuildContext context, WidgetRef ref, String col, Record r
                   children: [for (final p in pets) ChoiceChip(label: Text(p.name), selected: p.id == petId, onSelected: (_) => setLocal(() => petId = p.id))],
                 ),
               ),
+            if (col == Col.meds && !isMedWithFood)
+              TextField(
+                controller: medName,
+                decoration: const InputDecoration(labelText: 'Medicine (blank: not recorded)', border: OutlineInputBorder()),
+              ),
+            if (col == Col.walks)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Minutes'),
+                subtitle: Text(minutes == 0 ? 'Not recorded' : walkSummary(minutes, 0)),
+                trailing: CountStepper(value: minutes, step: 5, onChanged: (v) => setLocal(() => minutes = v.clamp(0, 600))),
+              ),
             if (map.containsKey('notes') && !isPickUp)
               TextField(
                 controller: notes,
@@ -268,7 +291,9 @@ Future<void> editEntry(BuildContext context, WidgetRef ref, String col, Record r
     ),
   );
   final text = notes.text.trim();
+  final med = medName.text.trim();
   notes.dispose();
+  medName.dispose();
   if (result == null || !context.mounted) return;
   final store = ref.read(storeProvider);
   if (result == 'delete') {
@@ -280,8 +305,179 @@ Future<void> editEntry(BuildContext context, WidgetRef ref, String col, Record r
     }
     return;
   }
-  store.editEntry(col, r, time: when, petId: petId, notes: text, quartersEaten: isServing && !fill.topOff ? eaten : null, hasMeds: isServing ? hasMeds : null);
+  store.editEntry(
+    col,
+    r,
+    time: when,
+    petId: petId,
+    notes: text,
+    quartersEaten: isServing && !fill.topOff ? eaten : null,
+    hasMeds: isServing ? hasMeds : null,
+    name: col == Col.meds && !isMedWithFood ? (med.isEmpty ? notRecorded : med) : null,
+    minutes: col == Col.walks ? minutes : null,
+  );
 }
+
+/// What a one-tap entry says when nobody said what it was.
+const notRecorded = 'Not recorded';
+
+/// Meds in one tap: which medicine isn't recorded; Edit can add it.
+void quickMeds(BuildContext context, WidgetRef ref, Pet pet) {
+  final d = MedDose(petId: pet.id, name: notRecorded, memberId: ref.read(currentMemberIdProvider));
+  ref.read(storeProvider).logHealth(const [], [d]);
+  showLogged(context, ref, '💊 Meds', Col.meds, [d]);
+}
+
+/// A walk in one tap: how long isn't recorded; Edit can add it.
+void quickWalk(BuildContext context, WidgetRef ref, Pet pet) {
+  final w = Walk(petId: pet.id, memberId: ref.read(currentMemberIdProvider));
+  ref.read(storeProvider).logWalk(w);
+  showLogged(context, ref, '🦮 Walk', Col.walks, [w]);
+}
+
+String _quickLabel(FoodType type, bool topOff) => switch (type) {
+  FoodType.water => topOff ? '$waterEmoji Refilled water' : '$waterEmoji Clean water',
+  FoodType.wet => topOff ? '🥫 Topped off wet' : '🥫 Wet',
+  _ => topOff ? '🥣 Topped off dry' : '🥣 Dry',
+};
+
+/// One tap on Wet, Dry or Water at a bowl, with a note that offers Edit.
+void quickFillTap(BuildContext context, WidgetRef ref, String bowl, FoodType type, {String? petId, bool topOff = false}) {
+  final q = ref.read(storeProvider).quickFill(bowl, type, petId: petId, topOff: topOff);
+  _quickNote(context, ref, q);
+}
+
+void _quickNote(BuildContext context, WidgetRef ref, QuickFill q) {
+  final messenger = ScaffoldMessenger.of(context);
+  final type = FoodType.from(q.fill.foodType);
+  messenger.hideCurrentSnackBar();
+  messenger.showSnackBar(
+    SnackBar(
+      duration: const Duration(seconds: 6),
+      content: EmojiText(
+        'Logged ${_quickLabel(type, q.fill.topOff)} at ${formatTime(q.fill.timestamp)}'
+        '${q.marker == null ? '' : '\n🧹 Old ${type == FoodType.water ? 'water' : type.label.toLowerCase()} picked up'}'
+        '${q.arrival == null ? '' : '\n🏠 Arrived ${formatTime(q.arrival!.timestamp)}'}',
+      ),
+      action: SnackBarAction(label: 'Edit', onPressed: () => editQuickFill(context, ref, q)),
+    ),
+  );
+}
+
+/// Edit a one-tap feeding or water: time, kind, fresh or topped off, food, how much of
+/// the old bowl was left, notes; or delete it with the pick-up before it.
+Future<void> editQuickFill(BuildContext context, WidgetRef ref, QuickFill q) async {
+  final foods = ref.read(foodsProvider).value ?? const <Food>[];
+  var when = q.fill.timestamp;
+  var type = FoodType.from(q.fill.foodType);
+  var topOff = q.fill.topOff;
+  var foodId = q.fill.foodId;
+  var eaten = q.old?.quartersEaten ?? notChecked;
+  final notes = TextEditingController(text: q.fill.notes);
+  ScaffoldMessenger.of(context).hideCurrentSnackBar();
+  final result = await showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (c) => StatefulBuilder(
+      builder: (c, setLocal) {
+        // "Not recorded" first, then the food list.
+        final ofType = [
+          ?foods.where((f) => f.id == genericFoodFor(type)).firstOrNull,
+          ...foods.where((f) => !isGenericFood(f.id)),
+        ];
+        if (!ofType.any((f) => f.id == foodId)) foodId = genericFoodFor(type);
+        return SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.of(c).viewInsets.bottom),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 12,
+            children: [
+              Text(type == FoodType.water ? 'Edit water' : 'Edit feeding', style: Theme.of(c).textTheme.titleLarge),
+              Labeled('When', DateTimeField(value: when, onChanged: (v) => setLocal(() => when = v ?? nowMs()))),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final t in const [FoodType.wet, FoodType.dry, FoodType.water])
+                    ChoiceChip(label: EmojiText(_quickLabel(t, false)), selected: type == t, onSelected: (_) => setLocal(() => type = t)),
+                ],
+              ),
+              SegmentedButton<bool>(
+                segments: [
+                  ButtonSegment(value: false, label: Text(type == FoodType.water ? 'Clean' : 'Fresh')),
+                  ButtonSegment(value: true, label: Text(type == FoodType.water ? 'Refilled' : 'Topped off')),
+                ],
+                selected: {topOff},
+                onSelectionChanged: (v) => setLocal(() => topOff = v.first),
+              ),
+              if (type != FoodType.water)
+                DropdownButtonFormField<String>(
+                  key: ValueKey(type),
+                  initialValue: foodId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Food', border: OutlineInputBorder()),
+                  items: [
+                    for (final f in ofType)
+                      DropdownMenuItem(
+                        value: f.id,
+                        child: Text(
+                          isGenericFood(f.id) ? 'Not recorded' : [f.brand, f.name, f.flavor].where((s) => s.isNotEmpty).join(' '),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (v) => setLocal(() => foodId = v),
+                ),
+              if (q.old != null && !topOff && type == FoodType.from(q.fill.foodType) && type != FoodType.water)
+                Labeled('How much of the old ${type.label.toLowerCase()} was left', LeftChips(eaten: eaten, onChanged: (v) => setLocal(() => eaten = v))),
+              TextField(
+                controller: notes,
+                decoration: const InputDecoration(labelText: 'Notes', border: OutlineInputBorder()),
+              ),
+              Row(
+                children: [
+                  TextButton.icon(onPressed: () => Navigator.pop(c, 'delete'), icon: const Icon(Icons.delete_outline), label: const Text('Delete')),
+                  const Spacer(),
+                  TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+                  FilledButton(onPressed: () => Navigator.pop(c, 'save'), child: const Text('Save')),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    ),
+  );
+  final text = notes.text.trim();
+  notes.dispose();
+  if (result == null || !context.mounted) return;
+  final store = ref.read(storeProvider);
+  if (result == 'delete') {
+    store.undoQuickFill(q);
+    return;
+  }
+  // A different kind, or fresh vs topped off: log it again that way.
+  if (type != FoodType.from(q.fill.foodType) || topOff != q.fill.topOff) {
+    store.undoQuickFill(q);
+    final again = store.quickFill(
+      q.fill.stationId,
+      type,
+      petId: q.visit?.petId,
+      topOff: topOff,
+      at: when,
+      foodId: type == FoodType.water ? null : foodId,
+      notes: text,
+      ignore: {q.fill.id, ?q.marker?.id},
+    );
+    _quickNote(context, ref, again);
+    return;
+  }
+  store.editEntry(Col.stationFeedings, q.fill, time: when, notes: text, foodId: type == FoodType.water ? null : foodId);
+  if (q.marker case final m?) store.editEntry(Col.stationFeedings, m, time: when - 5000);
+  if (q.old case final old? when eaten != old.quartersEaten) store.editEntry(Col.stationFeedings, old, quartersEaten: eaten);
+}
+
 
 /// A feeding station's one-tap buttons: the main ones, this person's chores first, and More.
 class StationActions extends ConsumerWidget {
@@ -301,16 +497,23 @@ class StationActions extends ConsumerWidget {
         ActionButton.pickUp => () => hasFood ? showPickUp(context, ref, stationIds: [id]) : showMessage(context, 'No food is down at ${station.name}.'),
         ActionButton.water => () => showWater(context, ref, stationId: id),
         ActionButton.fill => () => Navigator.push(context, MaterialPageRoute(builder: (_) => StationFillScreen(stationId: id))),
+        ActionButton.wet => () => quickFillTap(context, ref, id, FoodType.wet),
+        ActionButton.dry => () => quickFillTap(context, ref, id, FoodType.dry),
         _ => () => showPutDown(context, ref, stationId: id),
       },
-      null,
+      switch (x) {
+        ActionButton.wet => () => quickFillTap(context, ref, id, FoodType.wet, topOff: true),
+        ActionButton.dry => () => quickFillTap(context, ref, id, FoodType.dry, topOff: true),
+        _ => null,
+      },
     );
-    final (main, more) = arrangeButtons(
+    var (main, more) = arrangeButtons(
       all: stationButtons,
       usual: stationMainButtons,
       chosen: station.buttons,
       mine: ref.watch(myChoreButtonsProvider)[id] ?? const {},
     );
+    if (!ref.watch(advancedModeProvider)) (main, more) = (oneTapFeeding(main), oneTapFeeding(more));
     final buttons = <_Button>[
       ...main.map(button),
       if (more.isNotEmpty) ('📝', 'More', () => _showMore(context, 'More for ${station.name}', more.map(button).toList(), null), null),

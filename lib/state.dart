@@ -476,6 +476,48 @@ class Store {
     return saved;
   }
 
+  /// One tap on Wet, Dry or Water: the old bowl of that kind is picked up 5 seconds
+  /// earlier (how much was left not tracked), then the fresh one goes down, with the
+  /// pet's usual food if one is set, else "not recorded". Topped off leaves the old one.
+  /// [ignore] is entries just deleted that the list may still show.
+  QuickFill quickFill(String bowl, FoodType type, {String? petId, bool topOff = false, int? at, String? foodId, String notes = '', Set<String> ignore = const {}}) {
+    final time = at ?? nowMs();
+    final me = ref.read(currentMemberIdProvider);
+    final fills = _list(stationFeedingsProvider).where((f) => !ignore.contains(f.id));
+    final old = topOff ? null : stationBowls(fills, bowl, time)[type]?.first;
+    final marker = old == null
+        ? null
+        : StationFeeding(stationId: bowl, feedingId: newId(), foodType: StationFeeding.cleared, clears: type.key, memberId: me, timestamp: time - 5000);
+    if (marker != null) _put(Col.stationFeedings, marker);
+    // Who ate: the pet it was tapped for, or the owner of a pet's own bowl.
+    final owner = petId ?? (_list(stationsProvider).any((s) => s.id == bowl) ? null : petOfBowl(bowl));
+    final usual = _list(petsProvider).where((p) => p.id == owner).firstOrNull?.usualFoodFor(type);
+    final fill = StationFeeding(
+      stationId: bowl,
+      feedingId: newId(),
+      foodId: type == FoodType.water ? null : (foodId ?? usual ?? genericFoodFor(type)),
+      foodType: type.key,
+      topOff: topOff,
+      memberId: me,
+      notes: notes,
+      timestamp: time,
+    );
+    _put(Col.stationFeedings, fill);
+    final visit = owner == null || type == FoodType.water
+        ? null
+        : StationVisit(stationId: bowl, feedingId: fill.feedingId, petId: owner, memberId: me, timestamp: time);
+    if (visit != null) _put(Col.stationVisits, visit);
+    final arrival = visit == null ? null : _autoArrive(owner!, time, me);
+    return QuickFill(fill, marker: marker, old: old, visit: visit, arrival: arrival);
+  }
+
+  /// Takes back a quick fill: the fresh food, the pick-up before it, and who ate.
+  void undoQuickFill(QuickFill q) => _repo.deleteAll(_hid, {
+    Col.stationFeedings: [q.fill.id, ?q.marker?.id],
+    Col.stationVisits: [?q.visit?.id],
+    Col.presence: [?q.arrival?.id],
+  });
+
   /// Pets (and other animals) seen at a bowl between feedings. Outdoor pets are marked
   /// as arrived if they weren't already.
   List<StationVisit> stationSeen(String stationId, {Set<String> petIds = const {}, Set<Visitor> others = const {}, int? at}) {
@@ -533,7 +575,7 @@ class Store {
   /// Changes the time, pet or notes of an entry. A feeding moves together: all its
   /// servings, the pets ticked as eating it, and meds given with it. For a serving,
   /// [quartersEaten] and [hasMeds] change too.
-  void editEntry(String col, Record r, {int? time, String? petId, String? notes, int? quartersEaten, bool? hasMeds}) {
+  void editEntry(String col, Record r, {int? time, String? petId, String? notes, int? quartersEaten, bool? hasMeds, String? foodId, String? name, int? minutes}) {
     Json change(Record x) {
       final m = x.toMap();
       if (time != null && m.containsKey('timestamp')) m['timestamp'] = time;
@@ -546,7 +588,10 @@ class Store {
     if (col == Col.stationFeedings) {
       if (quartersEaten != null) map['quartersEaten'] = quartersEaten;
       if (hasMeds != null) map['hasMeds'] = hasMeds;
+      if (foodId != null) map['foodId'] = foodId;
     }
+    if (col == Col.meds && name != null && name.isNotEmpty) map['name'] = name;
+    if (col == Col.walks && minutes != null) map['minutes'] = minutes;
     _repo.saveMap(_hid, col, r.id, map);
     if (col != Col.stationFeedings || time == null || r is! StationFeeding || r.isCleared) return;
     for (final f in _list(stationFeedingsProvider).where((f) => f.stationId == r.stationId && f.feedingId == r.feedingId && f.id != r.id)) {
@@ -661,4 +706,13 @@ class Store {
       Col.choreMarks: _list(choreMarksProvider).where((m) => m.choreId == c.id && m.day == key && m.mark == ChoreMark.validated).map((m) => m.id),
     });
   }
+}
+
+/// What one tap on Wet, Dry or Water saved.
+class QuickFill {
+  final StationFeeding fill;
+  final StationFeeding? marker, old;
+  final StationVisit? visit;
+  final PresenceEvent? arrival;
+  const QuickFill(this.fill, {this.marker, this.old, this.visit, this.arrival});
 }

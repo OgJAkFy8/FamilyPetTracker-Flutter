@@ -79,10 +79,11 @@ void main() {
     await tester.tap(find.text('Pets'));
     await tester.pumpAndSettle();
     expect(find.text('Frankie'), findsOneWidget);
-    // The Porch has the buttons the head of household picked, in order, then More.
+    // The Porch has the buttons the head of household picked, in order, then More;
+    // in the simple view Put down is one-tap Wet and Dry.
     await tester.scrollUntilVisible(find.byType(StationActions), 200, scrollable: find.byType(Scrollable).first);
     final porch = find.descendant(of: find.byType(StationActions), matching: find.byType(Text));
-    expect(tester.widgetList<Text>(porch).map((t) => t.data).whereType<String>().toList(), ['Water', '🍽️', 'Put down', '📝', 'More']);
+    expect(tester.widgetList<Text>(porch).map((t) => t.data).whereType<String>().toList(), ['Water', '🥫', 'Wet', '🥣', 'Dry', '📝', 'More']);
 
     await tester.tap(find.text('Calendar'));
     await tester.pumpAndSettle();

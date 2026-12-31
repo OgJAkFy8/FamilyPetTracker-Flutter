@@ -6,6 +6,10 @@ import 'models.dart';
 
 enum ActionButton {
   feed('🍽️', 'Put down'),
+
+  /// The simple view's one-tap feeding: Put down becomes these two.
+  wet('🥫', 'Wet'),
+  dry('🥣', 'Dry'),
   seen('👀', 'Seen'),
   pickUp('🧹', 'Picked up'),
   water(waterEmoji, 'Water'),
@@ -44,6 +48,8 @@ ActionButton? buttonForChore(ChoreKind k) => switch (k) {
   final all = [
     for (final x in b)
       if (x != ActionButton.fill &&
+          x != ActionButton.wet &&
+          x != ActionButton.dry &&
           (x != ActionButton.seen || hasStations) &&
           (x != ActionButton.walk || pet.walks) &&
           ((x != ActionButton.arrived && x != ActionButton.left) || pet.outdoor))
@@ -60,6 +66,12 @@ ActionButton? buttonForChore(ChoreKind k) => switch (k) {
 /// A feeding station's buttons, and the main ones it starts with.
 const stationButtons = [ActionButton.feed, ActionButton.seen, ActionButton.pickUp, ActionButton.water, ActionButton.fill];
 const stationMainButtons = [ActionButton.feed, ActionButton.seen, ActionButton.pickUp, ActionButton.water];
+
+/// In the simple view, Put down is a Wet and a Dry button.
+List<ActionButton> oneTapFeeding(List<ActionButton> buttons) => [
+  for (final x in buttons)
+    if (x == ActionButton.feed) ...[ActionButton.wet, ActionButton.dry] else x,
+];
 
 /// Main buttons and More: the chosen ones (or the usual ones), with this person's chores
 /// first, and everything else that fits under More.

@@ -79,10 +79,10 @@ jobs:
           files: PetTracker-*.apk
           make_latest: true
 
-      # Test builds of the Chores and Kids versions (version ends in -chores or -kids) become
+      # Test builds of other branches (version ends in -chores, -kids or -onetap) become
       # pre-releases, so testers can download them without replacing "Latest".
       - name: Publish Chores test build
-        if: github.event_name != 'pull_request' && github.ref != 'refs/heads/main' && (endsWith(env.APP_VERSION, '-chores') || endsWith(env.APP_VERSION, '-kids'))
+        if: github.event_name != 'pull_request' && github.ref != 'refs/heads/main' && (endsWith(env.APP_VERSION, '-chores') || endsWith(env.APP_VERSION, '-kids') || endsWith(env.APP_VERSION, '-onetap'))
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.APP_VERSION }}-build${{ github.run_number }}

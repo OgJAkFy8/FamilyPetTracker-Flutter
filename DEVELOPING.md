@@ -18,7 +18,8 @@ so phones running either app see the same pets, meals, health notes and reminder
 - Dashboard: each pet's tile turns a different shade if it ate in the last few hours (set in Settings).
 - Quick buttons on each pet: Feed, Pee, Poop, Vomit (and Walk for dogs) for indoor pets; Feed, Arrived,
   Left for outdoor cats; everything else under More.
-- Basic mode (default): Feed is one tap (Dry, Wet, Wet + Dry, Top off). Advanced mode (Settings): Feed
+- Basic mode (default): Wet, Dry, Water, Walk and Meds are one tap each. Fresh food or water marks the old bowl as
+  picked up; a long press on Wet or Dry means topped off. Advanced mode (Settings): Feed
   opens the full form with foods, portions, meds and how much of the last meal was eaten.
 - Outdoor pets are logged as arrived a few minutes before a feeding, unless already marked as arrived.
 - Pet page: feed, health and meds with counts, arrivals and departures for outdoor pets, history (entries

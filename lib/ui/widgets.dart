@@ -298,17 +298,16 @@ class CountStepper extends StatelessWidget {
   );
 }
 
-/// Quarter chips plus a thumbs-up.
+/// Quarter chips, with "Not recorded" for when nobody noted the amount, plus a thumbs-up.
 class AmountAndLike extends StatelessWidget {
-  const AmountAndLike({super.key, required this.quarters, required this.liked, required this.onQuarters, this.onLiked, this.allowNotYet = false});
+  const AmountAndLike({super.key, required this.quarters, required this.liked, required this.onQuarters, this.onLiked});
   final int quarters;
   final bool liked;
   final ValueChanged<int> onQuarters;
   final ValueChanged<bool>? onLiked;
-  final bool allowNotYet;
   @override
   Widget build(BuildContext context) {
-    final options = [if (allowNotYet) notChecked, 0, 1, 2, 3, 4];
+    const options = [0, 1, 2, 3, 4, notChecked];
     return Row(
       children: [
         Expanded(
@@ -317,7 +316,7 @@ class AmountAndLike extends StatelessWidget {
             runSpacing: 4,
             children: [
               for (final q in options)
-                ChoiceChip(label: Text(q == notChecked ? 'Not yet' : quartersLabel(q)), selected: quarters == q, onSelected: (_) => onQuarters(q)),
+                ChoiceChip(label: Text(q == notChecked ? 'Not recorded' : quartersLabel(q)), selected: quarters == q, onSelected: (_) => onQuarters(q)),
             ],
           ),
         ),

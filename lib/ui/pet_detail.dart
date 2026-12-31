@@ -230,7 +230,10 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
               Text(
                 walks.isEmpty
                     ? '🦮 No walks yet today'
-                    : '🦮 Walked ${plural(walks.length, 'time')} · ${walkSummary(walks.fold(0, (a, w) => a + w.minutes), walks.fold(0, (a, w) => a + w.meters))}',
+                    : [
+                        '🦮 Walked ${plural(walks.length, 'time')}',
+                        walkSummary(walks.fold(0, (a, w) => a + w.minutes), walks.fold(0, (a, w) => a + w.meters)),
+                      ].where((s) => s.isNotEmpty).join(' · '),
               ),
             EmojiText(sorted.isEmpty ? 'No health notes today' : sorted.map((e) => '${e.key.emoji} ${e.key.label} ×${e.value}').join('   ')),
             for (final d in meds..sort((a, b) => a.timestamp.compareTo(b.timestamp)))

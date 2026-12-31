@@ -95,7 +95,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       activity.add((d.timestamp, '${petNames[d.petId] ?? '?'}: ${d.label}', names[d.memberId]));
     }
     for (final w in walks.where((w) => w.timestamp >= startOfToday)) {
-      activity.add((w.timestamp, '${petNames[w.petId] ?? '?'}: 🦮 walk, ${walkSummary(w.minutes, w.meters)}', names[w.memberId]));
+      activity.add((w.timestamp, '${petNames[w.petId] ?? '?'}: ${['🦮 walk', walkSummary(w.minutes, w.meters)].where((s) => s.isNotEmpty).join(', ')}', names[w.memberId]));
     }
     for (final v in visits.where((v) => v.timestamp >= startOfToday && !eaterIds.contains(v.id))) {
       activity.add((v.timestamp, '${where(v.stationId)}: 👀 ${visitLabel(v, petNames)} seen', names[v.memberId]));
